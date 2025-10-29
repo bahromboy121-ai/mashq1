@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SMS Kodi yuborish (Simulyatsiya)</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    max-width: 400px;
+    margin: 50px auto;
+    padding: 20px;
+    background: #f0f8ff;
+    border-radius: 8px;
+    box-shadow: 0 0 10px rgba(0,0,0,0.1);
+  }
+  label {
+    display: block;
+    margin-top: 15px;
+    font-weight: bold;
+  }
+  input[type="tel"], input[type="text"] {
+    width: 100%;
+    padding: 8px;
+    margin-top: 5px;
+    box-sizing: border-box;
+  }
+  button {
+    margin-top: 20px;
+    padding: 10px;
+    width: 100%;
+    background-color: #007bff;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  button:hover {
+    background-color: #0056b3;
+  }
+  .message {
+    margin-top: 20px;
+    padding: 10px;
+    border-radius: 5px;
+    display: none;
+  }
+  .success {
+    background-color: #d4edda;
+    border: 1px solid #28a745;
+    color: #155724;
+  }
+  .error {
+    background-color: #f8d7da;
+    border: 1px solid #dc3545;
+    color: #721c24;
+  }
+</style>
+</head>
+<body>
+
+<h2>SMS kodi yuborish (Simulyatsiya)</h2>
+
+<form id="smsForm">
+  <label for="phone">Telefon raqam (+998901234567):</label>
+  <input type="tel" id="phone" name="phone" placeholder="+998901234567" required pattern="^\+998\d{9}$" />
+  
+  <button type="submit">Kodni yuborish</button>
+</form>
+
+<div id="message" class="message"></div>
+
+<div id="verifySection" style="display:none; margin-top:20px;">
+  <label for="codeInput">Kelgan kodni kiriting:</label>
+  <input type="text" id="codeInput" placeholder="Kodni kiriting" />
+  <button id="verifyBtn">Tekshirish</button>
+</div>
+
+<script>
+  const form = document.getElementById('smsForm');
+  const messageDiv = document.getElementById('message');
+  const verifySection = document.getElementById('verifySection');
+  const codeInput = document.getElementById('codeInput');
+  const verifyBtn = document.getElementById('verifyBtn');
+
+  let generatedCode = '';
+
+  form.addEventListener('submit', function(e) {
+    e.preventDefault();
+    const phone = form.phone.value.trim();
+    const phoneRegex = /^\+998\d{9}$/;
+
+    if (!phoneRegex.test(phone)) {
+      showMessage('Iltimos, +998 formatidagi to\'g\'ri telefon raqam kiriting.', true);
+      return;
+    }
+
+    // Random 4 xonali kod hosil qilish
+    generatedCode = Math.floor(1000 + Math.random() * 9000).toString();
+
+    showMessage(`Sizga SMS orqali kod yuborildi: <strong>${generatedCode}</strong> (simulyatsiya)`, false);
+
+    // Verify bo'limni ko'rsatish
+    verifySection.style.display = 'block';
+  });
+
+  verifyBtn.addEventListener('click', function() {
+    const userCode = codeInput.value.trim();
+
+    if (userCode === generatedCode) {
+      showMessage('Kod to‘g‘ri, tizimga muvaffaqiyatli kirdingiz!', false);
+      verifySection.style.display = 'none';
+      codeInput.value = '';
+    } else {
+      showMessage('Noto‘g‘ri kod, iltimos qayta urinib ko‘ring.', true);
+    }
+  });
+
+  function showMessage(msg, isError) {
+    messageDiv.style.display = 'block';
+    messageDiv.innerHTML = msg;
+    if (isError) {
+      messageDiv.classList.remove('success');
+      messageDiv.classList.add('error');
+    } else {
+      messageDiv.classList.remove('error');
+      messageDiv.classList.add('success');
+    }
+  }
+</script>
+
+</body>
+</html>

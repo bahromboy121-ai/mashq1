@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Otishma o‘yini — Har yoqqa o‘q otish</title>
+<style>
+body {
+  margin: 0;
+  background: #06131b;
+  color: #cfeffb;
+  font-family: Arial, sans-serif;
+  user-select: none;
+}
+#game {
+  max-width: 900px;
+  margin: 10px auto;
+  padding: 10px;
+  background: #0c1a22;
+  border-radius: 10px;
+  box-shadow: 0 0 20px #000;
+}
+canvas {
+  width: 100%;
+  height: 420px;
+  background: #041c25;
+  border-radius: 10px;
+  display: block;
+}
+#hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.hudItem {
+  background: rgba(255,255,255,0.05);
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+button {
+  background: #00ffc3;
+  color: #002;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-weight: bold;
+}
+.touchControls {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.tbtn {
+  flex: 1;
+  margin: 4px;
+  background: rgba(255,255,255,0.05);
+  border-radius: 8px;
+  color: #fff;
+  font-weight: bold;
+  text-align: center;
+  padding: 10px;
+}
+.tbtn:active {
+  background: rgba(0,255,195,0.3);
+}
+.shop {
+  display: none;
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%,-50%);
+  background: #0e2026;
+  border: 2px solid #00ffc3;
+  border-radius: 10px;
+  padding: 14px;
+  box-shadow: 0 0 30px rgba(0,0,0,0.6);
+  z-index: 10;
+}
+.shop button {
+  background: #00ffc3;
+  margin-top: 6px;
+}
+</style>
+</head>
+<body>
+<div id="game">
+  <h2>Otishma o‘yini — Har yoqqa o‘q otadi 🔫</h2>
+  <div id="hud">
+    <div class="hudItem">Pul: <span id="money">0</span> so‘m</div>
+    <div class="hudItem">O‘ldirishlar: <span id="kills">0</span></div>
+    <div class="hudItem">Qurol: <span id="weapon">Pistolet</span></div>
+    <div class="hudItem">Sog‘liq: <span id="hp">100</span></div>
+    <div class="hudItem">To‘lqin: <span id="wave">1</span></div>
+    <button id="shopBtn">Do‘kon</button>
+  </div>
+  <canvas id="c"></canvas>
+
+  <div class="touchControls">
+    <div class="tbtn" id="up">▲</div>
+    <div class="tbtn" id="left">◀</div>
+    <div class="tbtn" id="down">▼</div>
+    <div class="tbtn" id="right">▶</div>
+    <div class="tbtn" id="fire">OTISH</div>
+  </div>
+</div>
+
+<div class="shop" id="shop">
+  <h3>Do‘kon</h3>
+  <p><b>Miltiq (avtomat)</b> — 10 000 so‘m</p>
+  <button id="buyGun">Sotib olish</button>
+  <button id="closeShop">Yopish</button>
+</div>
+
+<script>
+const canvas=document.getElementById("c");
+const ctx=canvas.getContext("2d");
+let W=canvas.width=900, H=canvas.height=420;
+function resize(){
+  const rect=canvas.getBoundingClientRect();
+  W=canvas.width=rect.width*window.devicePixelRatio;
+  H=canvas.height=420*window.devicePixelRatio;
+}
+window.addEventListener("resize",resize);
+setTimeout(resize,50);
+
+let player={x:W/2,y:H-80,r:16,hp:100,speed:220,dir:{x:0,y:-1}};
+let bullets=[], enemies=[];
+let money=0, kills=0, wave=1, weapon="pistol";
+let lastShot=0, running=false;
+const keys={};
+
+const shop=document.getElementById("shop");
+document.getElementById("shopBtn").onclick=()=>shop.style.display="block";
+document.getElementById("closeShop").onclick=()=>shop.style.display="none";
+document.getElementById("buyGun").onclick=()=>{
+  if(money>=10000){
+    money-=10000;
+    weapon="miltiq";
+    updateHUD();
+    alert("Miltiq sotib olindi!");
+    shop.style.display="none";
+  } else alert("Pul yetarli emas!");
+};
+
+const moneyEl=document.getElementById("money"),
+killsEl=document.getElementById("kills"),
+hpEl=document.getElementById("hp"),
+waveEl=document.getElementById("wave"),
+weaponEl=document.getElementById("weapon");
+
+function updateHUD(){
+  moneyEl.textContent=Math.floor(money);
+  killsEl.textContent=kills;
+  hpEl.textContent=Math.floor(player.hp);
+  waveEl.textContent=wave;
+  weaponEl.textContent=(weapon=="miltiq"?"Miltiq (avtomat)":"Pistolet");
+}
+
+function spawnEnemies(){
+  enemies=[];
+  for(let i=0;i<4+wave;i++){
+    enemies.push({x:Math.random()*W,y:Math.random()*H/2,r:14,hp:30+wave*5,speed:30+wave*5});
+  }
+}
+
+function shoot(){
+  const now=performance.now();
+  const rate = weapon=="miltiq"?0.07:0.3;
+  const dmg  = weapon=="miltiq"?12:25;
+  if(now-lastShot>rate*1000){
+    lastShot=now;
+    bullets.push({
+      x:player.x,
+      y:player.y,
+      vx:player.dir.x*600,
+      vy:player.dir.y*600,
+      dmg
+    });
+  }
+}
+
+function drawCircle(x,y,r,c){
+  ctx.beginPath();
+  ctx.fillStyle=c;
+  ctx.arc(x,y,r,0,Math.PI*2);
+  ctx.fill();
+}
+
+function loop(){
+  if(!running)return;
+  ctx.clearRect(0,0,W,H);
+  const dt=0.016;
+  let dx=0,dy=0;
+  if(keys["ArrowUp"]||keys["up"])dy=-1;
+  if(keys["ArrowDown"]||keys["down"])dy=1;
+  if(keys["ArrowLeft"]||keys["left"])dx=-1;
+  if(keys["ArrowRight"]||keys["right"])dx=1;
+  const len=Math.hypot(dx,dy);
+  if(len>0){
+    dx/=len; dy/=len;
+    player.x+=dx*player.speed*dt;
+    player.y+=dy*player.speed*dt;
+    player.dir={x:dx,y:dy};
+  }
+  player.x=Math.max(20,Math.min(W-20,player.x));
+  player.y=Math.max(20,Math.min(H-20,player.y));
+
+  if(keys[" "]||keys["fire"])shoot();
+
+  for(let i=bullets.length-1;i>=0;i--){
+    const b=bullets[i];
+    b.x+=b.vx*dt;
+    b.y+=b.vy*dt;
+    for(let j=enemies.length-1;j>=0;j--){
+      const e=enemies[j];
+      if(Math.hypot(e.x-b.x,e.y-b.y)<e.r+4){
+        e.hp-=b.dmg;
+        bullets.splice(i,1);
+        if(e.hp<=0){
+          enemies.splice(j,1);
+          kills++; money+=1000;
+        }
+        break;
+      }
+    }
+    if(b.x<0||b.x>W||b.y<0||b.y>H)bullets.splice(i,1);
+  }
+
+  for(let i=enemies.length-1;i>=0;i--){
+    const e=enemies[i];
+    const dx=player.x-e.x, dy=player.y-e.y;
+    const d=Math.hypot(dx,dy)||1;
+    e.x+=dx/d*e.speed*dt;
+    e.y+=dy/d*e.speed*dt;
+    if(d<e.r+player.r){
+      player.hp-=10;
+      enemies.splice(i,1);
+      if(player.hp<=0){
+        running=false;
+        alert(`Siz yutqazdingiz! O‘ldirishlar: ${kills}, Pul: ${money} so‘m`);
+      }
+    }
+  }
+
+  if(enemies.length==0){
+    wave++;
+    spawnEnemies();
+  }
+
+  drawCircle(player.x,player.y,player.r,"#00ffc3");
+  const gunx=player.x+player.dir.x*20;
+  const guny=player.y+player.dir.y*20;
+  drawCircle(gunx,guny,5,"#ffee80");
+  bullets.forEach(b=>drawCircle(b.x,b.y,3,"#ffeb80"));
+  enemies.forEach(e=>drawCircle(e.x,e.y,e.r,"#ff6060"));
+  updateHUD();
+  requestAnimationFrame(loop);
+}
+
+document.body.addEventListener("keydown",e=>keys[e.key]=true);
+document.body.addEventListener("keyup",e=>keys[e.key]=false);
+["up","down","left","right","fire"].forEach(id=>{
+  const el=document.getElementById(id);
+  el.addEventListener("touchstart",e=>{e.preventDefault();keys[id]=true;});
+  el.addEventListener("touchend",e=>{keys[id]=false;});
+});
+
+function startGame(){
+  money=0;kills=0;wave=1;player.hp=100;weapon="pistol";
+  player.dir={x:0,y:-1};
+  bullets=[];spawnEnemies();
+  running=true;
+  updateHUD();
+  requestAnimationFrame(loop);
+}
+startGame();
+</script>
+</body>
+</html>

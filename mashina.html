@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Car Parking / Driving Game (Mobil mos)</title>
+<style>
+  :root{--bg:#111;--panel:#141414;--accent:#00d4ff;--danger:#ff5959}
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,Arial;background:linear-gradient(180deg,#0b1220, #071020);color:#e6eef3}
+  #gameWrap{max-width:900px;margin:18px auto;padding:12px;box-shadow:0 8px 30px rgba(0,0,0,.6);border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));}
+  header{display:flex;gap:12px;align-items:center;justify-content:space-between}
+  header h1{font-size:18px;margin:0;color:var(--accent)}
+  #controls{display:flex;gap:8px;align-items:center}
+  .input{background:var(--panel);border-radius:8px;padding:8px;color:#cfeff8;border:1px solid rgba(255,255,255,0.03)}
+  .btn{background:var(--accent);color:#012;padding:8px 12px;border-radius:8px;border:none;font-weight:600}
+  #hud{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .card{background:rgba(255,255,255,0.03);padding:8px 10px;border-radius:8px;font-size:14px}
+  canvas{display:block;background:linear-gradient(180deg,#2b3b4b,#12202a);width:100%;height:420px;border-radius:10px;margin-top:12px}
+  /* touch controls */
+  #touchControls{display:flex;gap:8px;justify-content:center;margin-top:10px}
+  .touchBtn{width:76px;height:56px;border-radius:12px;background:rgba(255,255,255,0.03);display:flex;align-items:center;justify-content:center;color:#eaf9ff;font-weight:700;border:1px solid rgba(255,255,255,0.03);user-select:none}
+  .touchBtn:active{transform:scale(.98);opacity:.9}
+  #msg{font-size:13px;opacity:.85;margin-top:8px}
+  small{opacity:.7}
+  footer{margin-top:12px;font-size:12px;color:#9fb7c0;text-align:center}
+</style>
+</head>
+<body>
+<div id="gameWrap">
+  <header>
+    <h1>Car Parking / Driving (mobil mos)</h1>
+    <div id="controls">
+      <input id="targetDistance" class="input" type="number" min="10" step="10" value="200" style="width:110px" />
+      <select id="timeUnit" class="input" style="width:80px">
+        <option value="s">sekund</option>
+        <option value="m">minut</option>
+      </select>
+      <input id="targetTime" class="input" type="number" min="10" step="10" value="60" style="width:90px" />
+      <button id="startBtn" class="btn">Boshlash</button>
+    </div>
+  </header>
+
+  <div id="hud">
+    <div class="card">Masofa: <span id="distDisplay">0</span> m</div>
+    <div class="card">Vaqt: <span id="timeDisplay">0</span>s</div>
+    <div class="card">Pul: <span id="moneyDisplay">0</span> ₽</div>
+    <div class="card">Urishlar: <span id="hitsDisplay">0</span></div>
+    <div class="card">Maqsad: <span id="goalDisplay">200m / 60s</span></div>
+  </div>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="touchControls">
+    <div class="touchBtn" id="leftBtn">⇦</div>
+    <div class="touchBtn" id="accBtn">↑</div>
+    <div class="touchBtn" id="brakeBtn">↓</div>
+    <div class="touchBtn" id="rightBtn">⇨</div>
+  </div>
+
+  <div id="msg"><small>Mobilda: oldinga/ortga touch, chap/ong burish. Kompyuter: ↑↓←→ yoki WASD. Belgilangan masofani va vaqtingizni kiriting, vaqt ichida yetib kelsangiz pul olasiz.</small></div>
+  <footer>O'yin simulyatsiyasi — haqiqiy moliyaviy tranzaksiya yo‘q. Agar o'xshamasa, shikoyat qilyapsiz — unda men siz uchun yaxshiroq qilaman 😉</footer>
+</div>
+
+<script>
+/* --- O'yin konfiguratsiyasi va fizika --- */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = 900;
+let H = canvas.height = 420;
+
+// responsiv canvasi
+function resizeCanvas(){
+  const rect = canvas.getBoundingClientRect();
+  W = canvas.width = Math.max(400, Math.floor(rect.width * window.devicePixelRatio));
+  H = canvas.height = Math.max(300, Math.floor(420 * window.devicePixelRatio));
+  canvas.style.height = Math.floor(rect.width / 2.14) + 'px';
+  ctx.setTransform(1,0,0,1,0,0);
+}
+window.addEventListener('resize', ()=>{ resizeCanvas(); });
+setTimeout(resizeCanvas,50);
+
+const state = {
+  running:false,
+  elapsed:0,
+  lastTime:0,
+  totalDistance:0, // meters
+  money:0,
+  hits:0
+};
+
+// player car
+const car = {
+  x: W/2,
+  y: H - 80,
+  angle: 0, // radians
+  width: 38,
+  height: 70,
+  speed: 0, // pixels per second -> convert to m/s roughly
+  maxSpeed: 420, // px/s max
+  accel: 700, // px/s^2
+  friction: 600,
+  turnSpeed: 3.6, // rad/s at low speed
+  color: '#00d4ff'
+};
+
+// obstacles / traffic
+let obstacles = [];
+function spawnObstacles(){
+  obstacles = [];
+  // create some moving cars/obstacles ahead
+  for(let i=0;i<10;i++){
+    obstacles.push({
+      x: 80 + Math.random()*(W-160),
+      y: -Math.random()*4000 - 200, // ahead
+      w: 36, h: 66,
+      speed: 40 + Math.random()*100, // px/s moving down
+      color: '#ffcc66'
+    });
+  }
+}
+
+/* UI elements */
+const distDisplay = document.getElementById('distDisplay');
+const timeDisplay = document.getElementById('timeDisplay');
+const moneyDisplay = document.getElementById('moneyDisplay');
+const hitsDisplay = document.getElementById('hitsDisplay');
+const goalDisplay = document.getElementById('goalDisplay');
+const startBtn = document.getElementById('startBtn');
+const targetDistanceInput = document.getElementById('targetDistance');
+const targetTimeInput = document.getElementById('targetTime');
+const timeUnit = document.getElementById('timeUnit');
+
+let targetDistance = parseFloat(targetDistanceInput.value) || 200;
+let totalTimeAllowed = parseFloat(targetTimeInput.value) || 60; // seconds
+
+function updateGoalLabel(){
+  const unit = timeUnit.value === 'm' ? 'min' : 's';
+  const t = timeUnit.value === 'm' ? (totalTimeAllowed + 'min') : (totalTimeAllowed + 's');
+  goalDisplay.textContent = `${targetDistance}m / ${t}`;
+}
+updateGoalLabel();
+
+targetDistanceInput.addEventListener('input',()=>{
+  targetDistance = Number(targetDistanceInput.value) || 100;
+  updateGoalLabel();
+});
+targetTimeInput.addEventListener('input',()=>{
+  let v = Number(targetTimeInput.value) || 60;
+  if(timeUnit.value === 'm') v = v*60;
+  totalTimeAllowed = v;
+  updateGoalLabel();
+});
+timeUnit.addEventListener('change', ()=>{
+  // if switched to minutes, convert displayed numeric to minutes for UX
+  if(timeUnit.value === 'm'){
+    targetTimeInput.value = Math.max(1, Math.round((Number(targetTimeInput.value) || 60)/60));
+  } else {
+    targetTimeInput.value = Math.max(10, Math.round((Number(targetTimeInput.value) || 1)*60));
+  }
+  let v = Number(targetTimeInput.value);
+  totalTimeAllowed = timeUnit.value === 'm' ? v*60 : v;
+  updateGoalLabel();
+});
+
+/* Controls */
+const keys = {};
+window.addEventListener('keydown', (e)=>{ keys[e.key.toLowerCase()] = true; });
+window.addEventListener('keyup', (e)=>{ keys[e.key.toLowerCase()] = false; });
+
+// touch buttons
+['leftBtn','rightBtn','accBtn','brakeBtn'].forEach(id=>{
+  const el = document.getElementById(id);
+  el.addEventListener('touchstart', e=>{ e.preventDefault(); el.classList.add('active'); keys[id] = true; }, {passive:false});
+  el.addEventListener('touchend', e=>{ e.preventDefault(); el.classList.remove('active'); keys[id] = false; }, {passive:false});
+  el.addEventListener('mousedown', e=>{ e.preventDefault(); el.classList.add('active'); keys[id] = true; });
+  el.addEventListener('mouseup', e=>{ e.preventDefault(); el.classList.remove('active'); keys[id] = false; });
+});
+
+// map touch aliases to logical control checks
+function isLeft(){
+  return keys['arrowleft'] || keys['a'] || keys['leftBtn'];
+}
+function isRight(){
+  return keys['arrowright'] || keys['d'] || keys['rightBtn'];
+}
+function isAccel(){
+  return keys['arrowup'] || keys['w'] || keys['accBtn'];
+}
+function isBrake(){
+  return keys['arrowdown'] || keys['s'] || keys['brakeBtn'];
+}
+
+/* collision */
+function rectsOverlap(a,b){
+  return !(a.x+a.width < b.x || a.x > b.x+b.w || a.y+a.height < b.y || a.y > b.y+b.h);
+}
+
+/* Reset and start */
+function resetGame(){
+  state.running=false;
+  state.elapsed=0;
+  state.lastTime=0;
+  state.totalDistance=0;
+  state.money=0;
+  state.hits=0;
+  car.x = W/2;
+  car.y = H - 110;
+  car.angle = 0;
+  car.speed = 0;
+  spawnObstacles();
+  updateUI();
+}
+
+startBtn.addEventListener('click', ()=>{
+  // read current target settings
+  targetDistance = Number(targetDistanceInput.value) || 200;
+  let t = Number(targetTimeInput.value) || 60;
+  totalTimeAllowed = timeUnit.value === 'm' ? t*60 : t;
+  updateGoalLabel();
+  resetGame();
+  state.running = true;
+  state.lastTime = performance.now();
+  startBtn.textContent = 'Qayta boshlash';
+});
+
+/* Game loop */
+function updateUI(){
+  distDisplay.textContent = Math.floor(state.totalDistance);
+  timeDisplay.textContent = Math.max(0, Math.floor(totalTimeAllowed - state.elapsed));
+  moneyDisplay.textContent = Math.floor(state.money);
+  hitsDisplay.textContent = state.hits;
+}
+
+function gameOver(win){
+  state.running = false;
+  if(win){
+    // compute reward: base proportional to distance, bonus for time left
+    const timeLeft = Math.max(0, totalTimeAllowed - state.elapsed);
+    const base = Math.max(10, Math.floor(targetDistance * 0.8));
+    const bonus = Math.floor(timeLeft * 5);
+    const reward = base + bonus;
+    state.money += reward;
+    alert(`Maqsadingizga yetib bordingiz!\nBonus pul: ${reward} ₽\nJami: ${Math.floor(state.money)} ₽`);
+  } else {
+    alert('Vaqt tugadi yoki urilishlar sabab ko\'rsatkich bajarilmadi. Qayta urinib ko\'ring.');
+  }
+  updateUI();
+}
+
+/* main update/draw */
+function loop(now){
+  if(!state.running){ requestAnimationFrame(loop); return; }
+  const dt = Math.min(0.05, (now - state.lastTime)/1000);
+  state.lastTime = now;
+  state.elapsed += dt;
+
+  // controls -> acceleration / braking
+  if(isAccel()){
+    car.speed += car.accel * dt;
+  } else {
+    // natural friction
+    if(car.speed > 0) car.speed -= car.friction * dt;
+    if(car.speed < 0) car.speed = 0;
+  }
+  if(isBrake()){
+    car.speed -= car.accel * dt * 1.5;
+    if(car.speed < 0) car.speed = 0;
+  }
+  // clamp
+  car.speed = Math.max(0, Math.min(car.maxSpeed, car.speed));
+
+  // turning (less effect at low speed)
+  const turnFactor = (car.speed / car.maxSpeed) || 0;
+  if(isLeft()){
+    car.angle -= car.turnSpeed * (0.5 + 0.5*turnFactor) * dt;
+  }
+  if(isRight()){
+    car.angle += car.turnSpeed * (0.5 + 0.5*turnFactor) * dt;
+  }
+
+  // movement: convert px/s to meters: assume 100 px = 10 m (scale)
+  const pxToMeter = 100/10; // 100 px == 10 m => 10 px = 1 m; so 1 px = 0.1 m
+  const metersPerPx = 0.1;
+  // Actually car.speed is px/s so distance moved in meters:
+  const dx = Math.sin(car.angle) * car.speed * dt;
+  const dy = -Math.cos(car.angle) * car.speed * dt;
+  car.x += dx;
+  car.y += dy;
+
+  // Update total distance in meters
+  const movedMeters = Math.sqrt(dx*dx + dy*dy) * metersPerPx;
+  state.totalDistance += movedMeters;
+
+  // moving obstacles downward relative to player to simulate forward motion
+  obstacles.forEach(o=>{
+    o.y += o.speed * dt * (car.speed/200 + 0.5);
+    if(o.y > H + 200){
+      o.y = -Math.random()*2000 - 200;
+      o.x = 80 + Math.random()*(W-160);
+    }
+  });
+
+  // collisions
+  const playerBox = {x: car.x - car.width/2, y: car.y - car.height/2, width: car.width, height: car.height};
+  let collided = false;
+  for(let o of obstacles){
+    const ob = {x:o.x - o.w/2, y:o.y - o.h/2, w:o.w, h:o.h};
+    if(rectsOverlap(playerBox, ob)){
+      collided = true;
+      break;
+    }
+  }
+  if(collided){
+    state.hits++;
+    // penalty: reduce money and reduce speed and respawn a bit back
+    state.money = Math.max(0, state.money - 20);
+    car.speed = car.speed * 0.3;
+    car.x = W/2 + (Math.random()*100 - 50);
+    car.y = H - 110;
+    // push obstacles further away for fairness
+    obstacles.forEach(o=> o.y -= 400);
+  }
+
+  // money accrual while moving: per second while speed>small threshold
+  if(car.speed > 20){
+    state.money += 0.9 * dt; // base earning
+    // bonus for higher speed:
+    state.money += (car.speed / car.maxSpeed) * 0.6 * dt;
+  }
+
+  updateUI();
+
+  // win condition: reached targetDistance within allowed time
+  if(state.totalDistance >= targetDistance && state.elapsed <= totalTimeAllowed){
+    gameOver(true);
+  } else if(state.elapsed >= totalTimeAllowed){
+    // time up
+    gameOver(false);
+  }
+
+  draw();
+  requestAnimationFrame(loop);
+}
+
+/* drawing */
+function draw(){
+  // clear
+  ctx.clearRect(0,0,W,H);
+
+  // draw road background
+  ctx.fillStyle = '#10242e';
+  ctx.fillRect(0,0,W,H);
+  // road lanes
+  ctx.fillStyle = '#20343c';
+  const roadX = 60, roadW = W - 120;
+  ctx.fillRect(roadX, 0, roadW, H);
+
+  // dashed center line (moving effect based on elapsed distance)
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.lineWidth = 6;
+  ctx.setLineDash([20,30]);
+  ctx.lineDashOffset = -state.totalDistance * 8;
+  ctx.beginPath();
+  ctx.moveTo(W/2, 0);
+  ctx.lineTo(W/2, H);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // draw obstacles
+  obstacles.forEach(o=>{
+    ctx.save();
+    ctx.translate(o.x, o.y);
+    ctx.fillStyle = o.color;
+    roundRect(ctx, -o.w/2, -o.h/2, o.w, o.h, 6);
+    ctx.fill();
+    // window
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    roundRect(ctx, -o.w/4, -o.h/4, o.w/2, o.h/3, 3);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  // draw player car
+  ctx.save();
+  ctx.translate(car.x, car.y);
+  ctx.rotate(car.angle);
+  // body
+  ctx.fillStyle = car.color;
+  roundRect(ctx, -car.width/2, -car.height/2, car.width, car.height, 8);
+  ctx.fill();
+  // windows
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  roundRect(ctx, -car.width/3, -car.height/3, car.width*0.6, car.height*0.35, 4);
+  ctx.fill();
+  // wheels
+  ctx.fillStyle = '#111';
+  ctx.fillRect(-car.width/2 - 4, -car.height/3, 6, 12);
+  ctx.fillRect(car.width/2 - 2, -car.height/3, 6, 12);
+  ctx.fillRect(-car.width/2 - 4, car.height/6, 6, 12);
+  ctx.fillRect(car.width/2 - 2, car.height/6, 6, 12);
+  ctx.restore();
+
+  // HUD overlays (distance marker ahead)
+  ctx.fillStyle = '#000a';
+  ctx.fillRect(0,H-36,W,36);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.font = `${12 * (window.devicePixelRatio || 1)}px sans-serif`;
+  ctx.fillText(`Masofa: ${Math.floor(state.totalDistance)} m  — Vaqt qoldi: ${Math.max(0, Math.floor(totalTimeAllowed - state.elapsed))}s`, 12, H-14);
+}
+
+/* helper: rounded rect */
+function roundRect(ctx,x,y,w,h,r){
+  const radius = r || 6;
+  ctx.beginPath();
+  ctx.moveTo(x+radius,y);
+  ctx.arcTo(x+w,y,x+w,y+h,radius);
+  ctx.arcTo(x+w,y+h,x,y+h,radius);
+  ctx.arcTo(x,y+h,x,y,radius);
+  ctx.arcTo(x,y,x+w,y,radius);
+  ctx.closePath();
+}
+
+/* start loop */
+resetGame();
+requestAnimationFrame(loop);
+
+/* Optional: device orientation tilt steering */
+if(window.DeviceOrientationEvent){
+  window.addEventListener('deviceorientation', function(e){
+    // gamma: left-right, range ~ -90..90
+    if(e.gamma !== null && Math.abs(e.gamma) > 6){
+      // map gamma to left/right keys
+      if(e.gamma < -6) keys['tiltLeft'] = true; else keys['tiltLeft'] = false;
+      if(e.gamma > 6) keys['tiltRight'] = true; else keys['tiltRight'] = false;
+      // apply tilt steering
+      if(keys['tiltLeft']) car.angle -= 0.02 * (Math.abs(e.gamma)/45);
+      if(keys['tiltRight']) car.angle += 0.02 * (Math.abs(e.gamma)/45);
+    }
+  }, true);
+}
+
+/* small note: keep everything responsive and playable on mobile. */
+</script>
+</body>
+</html>

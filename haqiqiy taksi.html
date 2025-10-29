@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <title>Taksi Chaqaruvchi</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: Arial, sans-serif; background:#0b1020; color:#eef; margin:0; min-height:100vh;
+           display:flex; align-items:center; justify-content:center; padding:20px; }
+    .card { background: rgba(255,255,255,0.04); padding:20px; border-radius:10px; width:100%; max-width:560px; box-shadow:0 6px 30px rgba(0,0,0,0.6); }
+    label { display:block; margin-top:10px; font-size:14px; color:#cfe; }
+    input, select, textarea, button { width:100%; padding:10px; margin-top:6px; border-radius:6px; border:1px solid rgba(255,255,255,0.08); background:rgba(255,255,255,0.02); color:#fff; }
+    button { cursor:pointer; background:linear-gradient(90deg,#1db954,#1aa34a); border:none; font-weight:bold; }
+    .muted { color: #9bb; font-size:13px; margin-top:6px; }
+    .driver { margin-top:12px; background:rgba(0,0,0,0.35); padding:10px; border-radius:6px; }
+    .danger { background:#d9534f; color:white; padding:8px 12px; border-radius:6px; display:inline-block; margin-top:8px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Taksi chaqirish</h2>
+    <p class="muted">Telefon raqam, viloyat, tuman va aniq manzilingizni kiriting. So‘rov serverga yuboriladi va taksi topilganda haydovchi raqami ko‘rsatiladi.</p>
+
+    <label for="phone">Sizning telefon raqamingiz</label>
+    <input id="phone" type="tel" placeholder="+998901234567" />
+
+    <label for="region">Viloyat</label>
+    <input id="region" type="text" placeholder="Masalan: Toshkent viloyati" />
+
+    <label for="district">Tuman/shahar</label>
+    <input id="district" type="text" placeholder="Masalan: Bekobod" />
+
+    <label for="address">Aniq manzil (qayerga ketish kerak — bino, ko'cha, uy raqami)</label>
+    <textarea id="address" rows="3" placeholder="Masalan: Mustaqillik ko'chasi, 25-uy"></textarea>
+
+    <label for="note">Qo'shimcha izoh (ixtiyoriy)</label>
+    <input id="note" type="text" placeholder="Masalan: Ko'k ko'ylakli haydovchi kutib oladi" />
+
+    <button id="callBtn" onclick="requestTaxi()">Taksi chaqirish</button>
+
+    <p id="status" class="muted"></p>
+
+    <div id="driverBlock" style="display:none" class="driver">
+      <strong>Taksi topildi!</strong>
+      <p id="driverInfo"></p>
+      <p class="muted">Haydovchi sizga telefon qilib manzilni tasdiqlashi uchun quyidagi tugmani bosing:</p>
+      <button id="callDriverBtn">Haydovchiga telefon qilish</button>
+
+      <div id="arrivalBlock" style="display:none; margin-top:10px;">
+        <p><strong>Yetib bordi deb belgilash:</strong></p>
+        <button onclick="markArrived()">Men taksi kelib oldi — Yetib bordi</button>
+      </div>
+
+      <div id="tipBlock" style="display:none; margin-top:12px;">
+        <p class="muted">Agar xohlasangiz, haydovchiga bonus yuborish mumkin: <strong>5 000 soʻm</strong></p>
+        <!-- Bu yerda haqiqiy toʻlov API ssilkasi yoki qoʻllanma joylanadi -->
+        <button id="payBtn" onclick="sendTip()">Bonus 5 000 soʻm yuborish</button>
+        <p id="payStatus" class="muted"></p>
+      </div>
+    </div>
+
+    <p class="muted" style="margin-top:12px">Eslatma: Bu sahifa — mijoz tomoni. Haqiqiy qo‘ng‘iroq va to‘lov uchun server va to‘lov provayderi kerak bo‘ladi.</p>
+  </div>
+
+<script>
+  // Oddiy frontend tekshiruv
+  function validateInputs(phone, region, district, address) {
+    if (!phone || !region || !district || !address) return false;
+    return true;
+  }
+
+  async function requestTaxi() {
+    const phone = document.getElementById('phone').value.trim();
+    const region = document.getElementById('region').value.trim();
+    const district = document.getElementById('district').value.trim();
+    const address = document.getElementById('address').value.trim();
+    const note = document.getElementById('note').value.trim();
+
+    const status = document.getElementById('status');
+    if (!validateInputs(phone, region, district, address)) {
+      status.textContent = 'Iltimos, kerakli maydonlarni toʻldiring.';
+      return;
+    }
+
+    status.textContent = 'Soʻrov yuborilmoqda... (bu faqat demo — server kerak)';
+    document.getElementById('callBtn').disabled = true;
+
+    // Demo: biz serverga POST so'rov yuboramiz. Backend bo'lmasa, quyidagi fetch ishlamaydi.
+    // Server yonida /api/request-taxi manzili bo'lib, haqiqiy taksi tizimiga ulanadi.
+    try {
+      const payload = { phone, region, district, address, note };
+      // Agar haqiqiy serveringiz bo'lsa, URLni o'zgartiring:
+      const res = await fetch('/api/request-taxi', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) throw new Error('Serverga ulanishda xato');
+
+      const data = await res.json();
+      // Server quyidagilarni qaytarishi mumkin: { success:true, driver: { name, phone }, eta }
+      if (data && data.success && data.driver) {
+        document.getElementById('status').textContent = `Taksi topildi. Yetib kelish taxminan: ${data.eta || '—'} daqiqa.`;
+        showDriver(data.driver, data.eta);
+      } else {
+        document.getElementById('status').textContent = 'Hozircha taksi topilmadi. Keyinroq urinib ko‘ring.';
+        document.getElementById('callBtn').disabled = false;
+      }
+
+    } catch (err) {
+      // DEMO: agar server mavjud bo'lmasa, biz "soxta" haydovchi ko'rsatamiz (demo rejim)
+      console.warn(err);
+      document.getElementById('status').textContent = 'Demo rejim: taksi taqdim qilinmoqda (server mavjud emas).';
+      // Soxta haydovchi (faqat demo)
+      const demoDriver = { name: 'Ali', phone: '+998901112233' };
+      showDriver(demoDriver, 5);
+    }
+  }
+
+  function showDriver(driver, eta) {
+    const driverBlock = document.getElementById('driverBlock');
+    driverBlock.style.display = 'block';
+    document.getElementById('driverInfo').innerHTML = `
+      <strong>Haydovchi:</strong> ${driver.name || 'Nomaʼlum'} <br>
+      <strong>Tel:</strong> ${driver.phone || '—'} <br>
+      <strong>ETA:</strong> ${eta ? eta + ' daqiqa' : '—'}
+    `;
+    const callDriverBtn = document.getElementById('callDriverBtn');
+    callDriverBtn.onclick = () => {
+      // Telefon qo'ng'irog'i: brauzerda tel: link orqali telefon ilovasini ochadi (mobilda ishlaydi)
+      if (driver.phone) {
+        window.location.href = `tel:${driver.phone}`;
+      } else {
+        alert('Haydovchi telefoni mavjud emas.');
+      }
+      // ko'rsatkich: endi foydalanuvchi haydovchi bilan telefon orqali manzilni tasdiqlashi mumkin
+      document.getElementById('arrivalBlock').style.display = 'block';
+    };
+  }
+
+  function markArrived() {
+    // Bu tugma foydalanuvchi "yetib bordi" deb tasdiqlaganda ishlaydi.
+    document.getElementById('arrivalBlock').style.display = 'none';
+    document.getElementById('tipBlock').style.display = 'block';
+    document.getElementById('payStatus').textContent = 'Iltimos, toʻlov jarayoni uchun tugmani bosing yoki haydovchiga pul toʻlang.';
+  }
+
+  function sendTip() {
+    // Bu funksiya demo uchun. Real to'lov uchun serverdan to'lov ssilkasi olinishi lozim.
+    // Maslahat: server tomondan to'lov provayderiga so'rov yuborib, foydalanuvchiga Payment Link qaytaring.
+    // Biz demo tarzda foydalanuvchiga xabarnoma ko'rsatamiz.
+    const payStatus = document.getElementById('payStatus');
+    payStatus.textContent = 'Toʻlov ssilkasi yaratilmoqda...';
+
+    // Demo: ochiladigan oynada toʻlov API manzilini chaqirish mumkin edi
+    setTimeout(() => {
+      // Demo tugma: haqiqiy integratsiya o‘rniga, biz faqat ko‘rsatamiz
+      payStatus.innerHTML = `Demo: 5 000 so'm yuborish uchun <a href="#" onclick="alert('Bu faqat demo. Toʻlovni haqiqiy qilish uchun server talab qilinadi.')">bu yerga bosing</a>.`;
+    }, 700);
+  }
+</script>
+</body>
+</html>

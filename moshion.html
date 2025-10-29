@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mashina Ko'rsatish va Boshqarish</title>
+  <style>
+    body {
+      margin: 0; 
+      background: #ddd;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      user-select: none;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+    }
+    canvas {
+      background: #87ceeb;
+      border: 2px solid #333;
+      border-radius: 8px;
+      touch-action: none;
+    }
+    #controls {
+      position: fixed;
+      bottom: 20px;
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      pointer-events: none;
+    }
+    button {
+      pointer-events: auto;
+      width: 60px;
+      height: 60px;
+      font-size: 30px;
+      border-radius: 50%;
+      border: none;
+      background-color: #0077ff;
+      color: white;
+      box-shadow: 0 0 10px #0055cc;
+      user-select: none;
+    }
+    button:active {
+      background-color: #0055cc;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="480" height="320"></canvas>
+
+<div id="controls">
+  <button id="leftBtn">◀</button>
+  <button id="gasBtn">▲</button>
+  <button id="brakeBtn">■</button>
+  <button id="rightBtn">▶</button>
+</div>
+
+<script>
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  // Mashina rasmi
+  const carImg = new Image();
+  carImg.src = 'https://i.imgur.com/vFAlku7.png'; // Bu yerga o'zingizning mashina rasmingiz URL sini qo'yishingiz mumkin
+
+  // Mashina holati
+  let car = {
+    x: 220,
+    y: 240,
+    speed: 0,
+    maxSpeed: 5,
+    accel: 0.2,
+    friction: 0.05,
+    width: 80,
+    height: 40
+  };
+
+  // Boshqaruv tugmalari holati
+  const keys = {
+    left: false,
+    right: false,
+    gas: false,
+    brake: false
+  };
+
+  // Klaviatura boshqaruvi
+  window.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') keys.left = true;
+    if (e.key === 'ArrowRight') keys.right = true;
+    if (e.key === 'ArrowUp') keys.gas = true;
+    if (e.key === 'ArrowDown') keys.brake = true;
+  });
+
+  window.addEventListener('keyup', e => {
+    if (e.key === 'ArrowLeft') keys.left = false;
+    if (e.key === 'ArrowRight') keys.right = false;
+    if (e.key === 'ArrowUp') keys.gas = false;
+    if (e.key === 'ArrowDown') keys.brake = false;
+  });
+
+  // Touch tugmalar boshqaruvi
+  document.getElementById('leftBtn').addEventListener('touchstart', e => { e.preventDefault(); keys.left = true; });
+  document.getElementById('leftBtn').addEventListener('touchend', e => { e.preventDefault(); keys.left = false; });
+
+  document.getElementById('rightBtn').addEventListener('touchstart', e => { e.preventDefault(); keys.right = true; });
+  document.getElementById('rightBtn').addEventListener('touchend', e => { e.preventDefault(); keys.right = false; });
+
+  document.getElementById('gasBtn').addEventListener('touchstart', e => { e.preventDefault(); keys.gas = true; });
+  document.getElementById('gasBtn').addEventListener('touchend', e => { e.preventDefault(); keys.gas = false; });
+
+  document.getElementById('brakeBtn').addEventListener('touchstart', e => { e.preventDefault(); keys.brake = true; });
+  document.getElementById('brakeBtn').addEventListener('touchend', e => { e.preventDefault(); keys.brake = false; });
+
+  // Yangilash funksiyasi
+  function update() {
+    // Tezlikni oshirish
+    if (keys.gas) {
+      car.speed += car.accel;
+    } else if (keys.brake) {
+      car.speed -= car.accel * 2;
+    } else {
+      // Friksiyani qo'llash (sekinlashish)
+      if (car.speed > 0) {
+        car.speed -= car.friction;
+        if (car.speed < 0) car.speed = 0;
+      } else if (car.speed < 0) {
+        car.speed += car.friction;
+        if (car.speed > 0) car.speed = 0;
+      }
+    }
+
+    // Tezlik chegarasi
+    if (car.speed > car.maxSpeed) car.speed = car.maxSpeed;
+    if (car.speed < -car.maxSpeed / 2) car.speed = -car.maxSpeed / 2;
+
+    // Chap/ o'ng harakat
+    if (keys.left) car.x -= 3;
+    if (keys.right) car.x += 3;
+
+    // Canvas chegaralarini tekshirish
+    if (car.x < 0) car.x = 0;
+    if (car.x + car.width > canvas.width) car.x = canvas.width - car.width;
+
+    // Y ko'zni joyida qoldirish, x ga asoslanib
+    car.y = 240; 
+
+    // Avtomobilni oldinga siljitish (masalan, fon yoki boshqa elementlar bilan birga o'ynash mumkin)
+    // Hozircha faqat avtomobil x ni o'zgartiramiz
+  }
+
+  // Chizish funksiyasi
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Yo'l chizish
+    ctx.fillStyle = '#444';
+    ctx.fillRect(0, 280, canvas.width, 40);
+
+    // Mashina rasmi
+    ctx.drawImage(carImg, car.x, car.y - car.height, car.width, car.height);
+
+    // Tezlik ko'rsatkichi
+    ctx.fillStyle = 'black';
+    ctx.font = '18px Arial';
+    ctx.fillText(`Tezlik: ${car.speed.toFixed(2)}`, 10, 30);
+  }
+
+  // O'yin sikli
+  function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+  }
+
+  carImg.onload = () => {
+    gameLoop();
+  };
+</script>
+
+</body>
+</html>

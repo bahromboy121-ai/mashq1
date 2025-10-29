@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <title>Hilb Klimb Turbo</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #87CEEB;
+    }
+
+    canvas {
+      display: block;
+      background: linear-gradient(to top, #7cfc00 100px, #87CEEB 100px);
+    }
+  </style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<script>
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+  canvas.width = window.innerWidth;
+  canvas.height = 400;
+
+  let car = {
+    x: 100,
+    y: 200,
+    width: 50,
+    height: 30,
+    speed: 0,
+  };
+
+  const coins = [];
+  const diamonds = [];
+  let ground = [];
+
+  // Yo‘l yaratish (gadir-budur)
+  function generateTerrain() {
+    ground = [];
+    for (let x = 0; x < 5000; x += 20) {
+      let y = 300 + Math.sin(x * 0.01) * 30 + Math.cos(x * 0.03) * 20;
+      ground.push({ x, y });
+
+      // Tangalar
+      if (x % 300 === 0) {
+        coins.push({ x: x + 50, y: y - 40, radius: 8 });
+      }
+
+      // Olmoslar
+      if (x % 1000 === 0) {
+        diamonds.push({ x: x + 70, y: y - 60, radius: 10 });
+      }
+    }
+  }
+
+  generateTerrain();
+
+  const keys = {
+    right: false,
+    left: false
+  };
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "ArrowRight") keys.right = true;
+    if (e.key === "ArrowLeft") keys.left = true;
+  });
+
+  document.addEventListener("keyup", e => {
+    if (e.key === "ArrowRight") keys.right = false;
+    if (e.key === "ArrowLeft") keys.left = false;
+  });
+
+  let scrollX = 0;
+  let score = 0;
+  let gems = 0;
+
+  function drawGround() {
+    ctx.beginPath();
+    ctx.moveTo(0 - scrollX, canvas.height);
+    ground.forEach(point => {
+      ctx.lineTo(point.x - scrollX, point.y);
+    });
+    ctx.lineTo(5000 - scrollX, canvas.height);
+    ctx.closePath();
+    ctx.fillStyle = "#228B22";
+    ctx.fill();
+  }
+
+  function drawCar() {
+    ctx.fillStyle = "red";
+    ctx.fillRect(car.x, car.y, car.width, car.height);
+
+    // G‘ildiraklar
+    ctx.beginPath();
+    ctx.arc(car.x + 10, car.y + car.height, 10, 0, Math.PI * 2);
+    ctx.arc(car.x + car.width - 10, car.y + car.height, 10, 0, Math.PI * 2);
+    ctx.fillStyle = "black";
+    ctx.fill();
+  }
+
+  function drawCoins() {
+    ctx.fillStyle = "gold";
+    coins.forEach((coin, i) => {
+      ctx.beginPath();
+      ctx.arc(coin.x - scrollX, coin.y, coin.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      const dx = (coin.x - scrollX) - car.x;
+      const dy = coin.y - car.y;
+      if (Math.sqrt(dx * dx + dy * dy) < 30) {
+        coins.splice(i, 1);
+        score++;
+      }
+    });
+  }
+
+  function drawDiamonds() {
+    ctx.fillStyle = "cyan";
+    diamonds.forEach((gem, i) => {
+      ctx.beginPath();
+      ctx.moveTo(gem.x - scrollX, gem.y);
+      ctx.lineTo(gem.x - scrollX + 5, gem.y + 10);
+      ctx.lineTo(gem.x - scrollX, gem.y + 20);
+      ctx.lineTo(gem.x - scrollX - 5, gem.y + 10);
+      ctx.closePath();
+      ctx.fill();
+
+      const dx = (gem.x - scrollX) - car.x;
+      const dy = gem.y - car.y;
+      if (Math.sqrt(dx * dx + dy * dy) < 30) {
+        diamonds.splice(i, 1);
+        gems++;
+      }
+    });
+  }
+
+  function drawUI() {
+    ctx.fillStyle = "black";
+    ctx.font = "20px Arial";
+    ctx.fillText("Tangalar: " + score, 20, 30);
+    ctx.fillText("Olmoslar: " + gems, 20, 60);
+  }
+
+  function update() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Harakat
+    if (keys.right) scrollX += 4;
+    if (keys.left && scrollX > 0) scrollX -= 4;
+
+    // 🔥 Yerni tutib turish
+    let carCenterX = car.x + car.width / 2 + scrollX;
+    let closest = ground.reduce((prev, curr) => {
+      return Math.abs(curr.x - carCenterX) < Math.abs(prev.x - carCenterX) ? curr : prev;
+    });
+    car.y = closest.y - car.height;
+
+    drawGround();
+    drawCoins();
+    drawDiamonds();
+    drawCar();
+    drawUI();
+
+    requestAnimationFrame(update);
+  }
+
+  update();
+</script>
+</body>
+</html>

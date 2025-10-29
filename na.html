@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+<title>O‘q Otish O‘yini - Katta fon va odamlar</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: linear-gradient(to bottom, #87ceeb, #4a90e2); /* Osmondagi ko'k fon */
+    font-family: Arial, sans-serif;
+    color: #eee;
+    user-select: none;
+  }
+  #gameCanvas {
+    display: block;
+    margin: 0 auto;
+    background: url('https://cdn.pixabay.com/photo/2016/11/29/13/43/landscape-1868597_1280.jpg') no-repeat center center;
+    background-size: cover;
+    border: 2px solid #333;
+    touch-action: none;
+  }
+  #ui {
+    position: fixed;
+    bottom: 10px;
+    width: 100%;
+    text-align: center;
+    z-index: 10;
+  }
+  .button {
+    background: #333;
+    border: none;
+    color: #eee;
+    font-size: 18px;
+    padding: 12px 20px;
+    margin: 0 6px;
+    border-radius: 8px;
+    user-select: none;
+  }
+  .button:active {
+    background: #555;
+  }
+  #joystickBase {
+    position: fixed;
+    bottom: 80px;
+    left: 20px;
+    width: 100px;
+    height: 100px;
+    background: rgba(100,100,100,0.4);
+    border-radius: 50%;
+    touch-action: none;
+    z-index: 10;
+  }
+  #joystickStick {
+    position: absolute;
+    left: 35px;
+    top: 35px;
+    width: 30px;
+    height: 30px;
+    background: rgba(200,200,200,0.8);
+    border-radius: 50%;
+    touch-action: none;
+  }
+  #gunSelect {
+    margin-top: 10px;
+  }
+  #scoreLife {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    font-size: 18px;
+    background: rgba(0,0,0,0.6);
+    padding: 8px 15px;
+    border-radius: 8px;
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="480" height="720"></canvas>
+
+<div id="scoreLife">Hayot: 100 | Pul: 0</div>
+
+<div id="joystickBase">
+  <div id="joystickStick"></div>
+</div>
+
+<div id="ui">
+  <select id="gunSelect" class="button">
+    <option value="pistol">Pistol</option>
+    <option value="m4">M4</option>
+    <option value="m24">M24</option>
+    <option value="ak">AK</option>
+    <option value="lmg">LMG</option>
+  </select>
+  <button id="shootBtn" class="button">OTISH</button>
+</div>
+
+<script>
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreLife = document.getElementById('scoreLife');
+  const gunSelect = document.getElementById('gunSelect');
+  const shootBtn = document.getElementById('shootBtn');
+  const joystickBase = document.getElementById('joystickBase');
+  const joystickStick = document.getElementById('joystickStick');
+
+  const WIDTH = canvas.width;
+  const HEIGHT = canvas.height;
+
+  // O‘yinchi holati (odam shaklida)
+  const player = {
+    x: WIDTH / 2,
+    y: HEIGHT - 120,
+    width: 30,
+    height: 60,
+    speed: 3,
+    dirX: 0,
+    dirY: 0,
+    life: 100,
+    money: 0,
+    gun: 'pistol',
+    bullets: [],
+    shootCooldown: 0,
+  };
+
+  // Dushmanlar ro'yxati
+  const enemies = [];
+  const enemySize = 40;
+  let enemySpawnCooldown = 0;
+
+  const bulletSpeed = 8;
+  const bulletSize = 8;
+
+  const guns = {
+    pistol: {shootDelay: 500, damage: 20},
+    m4: {shootDelay: 300, damage: 30},
+    m24: {shootDelay: 800, damage: 50},
+    ak: {shootDelay: 400, damage: 35},
+    lmg: {shootDelay: 100, damage: 15},
+  };
+
+  let joystickActive = false;
+  let joystickCenter = {x: 50, y: 50};
+  let moveX = 0;
+  let moveY = 0;
+
+  joystickBase.addEventListener('pointerdown', (e) => {
+    joystickActive = true;
+    joystickCenter = {x: e.clientX, y: e.clientY};
+    joystickStick.style.left = (e.clientX - joystickBase.offsetLeft - 15) + 'px';
+    joystickStick.style.top = (e.clientY - joystickBase.offsetTop - 15) + 'px';
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!joystickActive) return;
+    let dx = e.clientX - joystickCenter.x;
+    let dy = e.clientY - joystickCenter.y;
+    let dist = Math.sqrt(dx * dx + dy * dy);
+    const maxDist = 40;
+    if (dist > maxDist) {
+      dx = (dx / dist) * maxDist;
+      dy = (dy / dist) * maxDist;
+    }
+    joystickStick.style.left = (dx + 35) + 'px';
+    joystickStick.style.top = (dy + 35) + 'px';
+
+    moveX = dx / maxDist;
+    moveY = dy / maxDist;
+  });
+
+  window.addEventListener('pointerup', () => {
+    joystickActive = false;
+    joystickStick.style.left = '35px';
+    joystickStick.style.top = '35px';
+    moveX = 0;
+    moveY = 0;
+  });
+
+  shootBtn.addEventListener('click', () => {
+    shootBullet();
+  });
+
+  gunSelect.addEventListener('change', (e) => {
+    player.gun = e.target.value;
+  });
+
+  function shootBullet() {
+    if (player.shootCooldown > 0) return;
+    player.shootCooldown = guns[player.gun].shootDelay;
+
+    player.bullets.push({
+      x: player.x + player.width / 2 - bulletSize / 2,
+      y: player.y,
+      damage: guns[player.gun].damage,
+      speed: bulletSpeed,
+      active: true,
+    });
+  }
+
+  function update() {
+    player.x += moveX * player.speed;
+    player.y += moveY * player.speed;
+
+    if (player.x < 0) player.x = 0;
+    if (player.x > WIDTH - player.width) player.x = WIDTH - player.width;
+    if (player.y < 0) player.y = 0;
+    if (player.y > HEIGHT - player.height) player.y = HEIGHT - player.height;
+
+    if (player.shootCooldown > 0) {
+      player.shootCooldown -= 16;
+      if (player.shootCooldown < 0) player.shootCooldown = 0;
+    }
+
+    player.bullets.forEach((bullet) => {
+      if (!bullet.active) return;
+      bullet.y -= bullet.speed;
+      if (bullet.y < 0) bullet.active = false;
+    });
+    player.bullets = player.bullets.filter(b => b.active);
+
+    enemySpawnCooldown -= 16;
+    if (enemySpawnCooldown <= 0) {
+      spawnEnemy();
+      enemySpawnCooldown = 1300;
+    }
+
+    enemies.forEach(enemy => {
+      const dx = player.x - enemy.x;
+      const dy = player.y - enemy.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      const speed = 1.2;
+      enemy.x += (dx / dist) * speed;
+      enemy.y += (dy / dist) * speed;
+
+      if (dist < enemySize) {
+        player.life -= 0.6;
+      }
+    });
+
+    player.bullets.forEach(bullet => {
+      enemies.forEach(enemy => {
+        if (!bullet.active) return;
+        if (
+          bullet.x < enemy.x + enemySize &&
+          bullet.x + bulletSize > enemy.x &&
+          bullet.y < enemy.y + enemySize &&
+          bullet.y + bulletSize > enemy.y
+        ) {
+          enemy.life -= bullet.damage;
+          bullet.active = false;
+          if (enemy.life <= 0) {
+            enemy.dead = true;
+            player.money += 1000;
+          }
+        }
+      });
+    });
+
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      if (enemies[i].dead) {
+        enemies.splice(i, 1);
+      }
+    }
+
+    if (player.life <= 0) {
+      alert("O‘yin tugadi! Siz o‘ldingiz.");
+      resetGame();
+    }
+
+    updateUI();
+  }
+
+  function updateUI() {
+    scoreLife.textContent = `Hayot: ${Math.floor(player.life)} | Pul: ${player.money}`;
+  }
+
+  function spawnEnemy() {
+    const x = Math.random() * (WIDTH - enemySize);
+    const y = -enemySize;
+    enemies.push({
+      x: x,
+      y: y,
+      life: 100,
+      dead: false,
+    });
+  }
+
+  // Endi odamlarni chizish uchun funksiya — inson ko‘rinishida
+
+  function drawPerson(x, y, width, height, color) {
+    const headRadius = width / 2;
+    ctx.fillStyle = color;
+
+    // Bosh
+    ctx.beginPath();
+    ctx.arc(x + width/2, y + headRadius, headRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tana
+    ctx.fillRect(x + width/4, y + headRadius * 2, width/2, height - headRadius * 2);
+
+    // Qo'llar
+    ctx.beginPath();
+    ctx.moveTo(x, y + headRadius * 2);
+    ctx.lineTo(x + width/4, y + headRadius * 2 + height / 3);
+    ctx.lineTo(x + width/4, y + headRadius * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(x + width * 3/4, y + headRadius * 2);
+    ctx.lineTo(x + width, y + headRadius * 2 + height / 3);
+    ctx.lineTo(x + width * 3/4, y + headRadius * 2);
+    ctx.fill();
+
+    // Oyoqlar
+    ctx.beginPath();
+    ctx.moveTo(x + width/4, y + height);
+    ctx.lineTo(x + width/4, y + headRadius * 2 + height * 0.6);
+    ctx.lineTo(x + width/2, y + height);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(x + width * 3/4, y + height);
+    ctx.lineTo(x + width * 3/4, y + headRadius * 2 + height * 0.6);
+    ctx.lineTo(x + width/2, y + height);
+    ctx.fill();
+  }
+
+  function drawPlayer() {
+    drawPerson(player.x, player.y, player.width, player.height, '#0077cc');
+  }
+
+  function drawEnemies() {
+    enemies.forEach(enemy => {
+      drawPerson(enemy.x, enemy.y, enemySize, enemySize * 1.5, '#cc3300');
+
+      // Hayot paneli
+      ctx.fillStyle = 'lime';
+      ctx.fillRect(enemy.x, enemy.y - 10, (enemy.life / 100) * enemySize, 6);
+    });
+  }
+
+  function drawBullets() {
+    player.bullets.forEach(bullet => {
+      ctx.fillStyle = 'yellow';
+      ctx.fillRect(bullet.x, bullet.y, bulletSize, bulletSize);
+    });
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+    drawPlayer();
+    drawEnemies();
+    drawBullets();
+  }
+
+  function gameLoop() {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+  }
+
+  function resetGame() {
+    player.life = 100;
+    player.money = 0;
+    enemies.length = 0;
+    player.bullets.length = 0;
+    player.x = WIDTH / 2;
+    player.y = HEIGHT - 120;
+  }
+
+  resetGame();
+  gameLoop();
+
+</script>
+
+</body>
+</html>

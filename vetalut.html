@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>Vertolyot O'yini — Mega Vertical</title>
+<style>
+  :root{--bg:#87ceeb;--panel:#fff;--accent:#0077ff}
+  body{margin:0;background:linear-gradient(#87ceeb,#a0d8ff);font-family:Arial,Helvetica,sans-serif;display:flex;flex-direction:column;align-items:center;height:100vh;overflow:hidden}
+  #gameWrap{width:100vw;max-width:480px;height:70vh;background:linear-gradient(#cfefff,#9ed7ff);border-radius:10px;border:3px solid rgba(0,0,0,0.12);position:relative;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,0.15)}
+  canvas{width:100%;height:100%;display:block}
+  #hud{width:100%;max-width:480px;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;box-sizing:border-box;margin-top:8px}
+  .panel{background:var(--panel);padding:8px 10px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.08);font-weight:600}
+  #coins{color:#b8860b}
+  #alt{color:#0077ff}
+  #controls{width:100%;max-width:480px;display:flex;justify-content:space-around;margin-top:10px;gap:10px}
+  .ctrl{flex:1;background:var(--panel);height:56px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:22px;box-shadow:0 2px 6px rgba(0,0,0,0.08);touch-action:none;user-select:none}
+  .ctrl:active{transform:scale(.98)}
+  #shop{width:100%;max-width:480px;margin-top:10px;background:linear-gradient(#fff,#f4f4f4);padding:8px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,0.06);overflow:auto}
+  .shopRow{display:flex;gap:8px}
+  .card{flex:1;background:#fff;padding:8px;border-radius:8px;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .card button{background:var(--accent);color:#fff;border:none;padding:6px 8px;border-radius:6px;cursor:pointer}
+  .small{font-size:12px;color:#666}
+  .mapNote{font-size:13px;color:#333;margin-top:6px}
+</style>
+</head>
+<body>
+
+<div id="gameWrap">
+  <canvas id="game"></canvas>
+</div>
+
+<div id="hud">
+  <div class="panel">Olmoslar: <span id="coinDisplay">0</span></div>
+  <div class="panel">Alt: <span id="alt">0</span> m</div>
+  <div class="panel">Mashina: <span id="currentName">Jentra</span></div>
+</div>
+
+<div id="controls">
+  <div class="ctrl" id="leftBtn">◀</div>
+  <div class="ctrl" id="upBtn">▲</div>
+  <div class="ctrl" id="downBtn">▼</div>
+  <div class="ctrl" id="rightBtn">▶</div>
+</div>
+
+<div id="shop">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <div style="font-weight:700">Do'kon — Vertolyotlar</div>
+    <div class="small">Manzilga yetkazib tanga oling (delivery) va balandlik bonusi mavjud</div>
+  </div>
+  <div class="shopRow" id="shopRow"></div>
+  <div class="mapNote">Manzillar — sayr davomida paydo bo‘ladi. Pastga tushib yetkazsangiz, mukofot olasiz.</div>
+</div>
+
+<script>
+/* ======= O'yin sozlamalari ======= */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+function fitCanvas() {
+  canvas.width = canvas.clientWidth * devicePixelRatio;
+  canvas.height = canvas.clientHeight * devicePixelRatio;
+  ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+}
+window.addEventListener('resize', fitCanvas);
+fitCanvas();
+
+/* ======= O'yin state ======= */
+let state = {
+  coins: Number(localStorage.getItem('m_coins') || 0),
+  owned: JSON.parse(localStorage.getItem('m_owned') || '["jentra"]'), // default owned jentra
+  currentId: localStorage.getItem('m_current') || 'jentra',
+  altitude: 0,
+  distance: 0
+};
+
+/* ======= Vertolyotlar (heli) ======= */
+const heliDefs = [
+  {id:'jentra', name:'Jentra', price:0, thrust:0.35, maneuver:0.9, capacity:1, color:'#ff6b6b'},
+  {id:'damas', name:'Damas', price:50, thrust:0.28, maneuver:1.1, capacity:1, color:'#ffd166'},
+  {id:'malibu', name:'Malibu', price:120, thrust:0.44, maneuver:0.8, capacity:1, color:'#06d6a0'},
+  {id:'kamaz', name:'Kamaz', price:250, thrust:0.22, maneuver:0.6, capacity:3, color:'#118ab2'}
+];
+
+/* find current heli def */
+function getHeliDef(id){ return heliDefs.find(h=>h.id===id); }
+let heliDef = getHeliDef(state.currentId) || heliDefs[0];
+
+/* ======= Player heli physical state ======= */
+let heli = {
+  x: 80,           // horizontal world pos
+  y: 120,          // altitude in meters (visual scaling)
+  vx: 0,           // horizontal velocity
+  vy: 0,           // vertical velocity (positive = up)
+  angle: 0
+};
+
+/* Camera & world */
+const world = { width: 4000, speedFactor: 1 }; // distance units
+let cameraX = 0;
+
+/* Gems/coins spawning - also delivery targets */
+let deliveries = []; // {x, reward, active}
+let gems = [];      // simple coins along the way (x, y)
+const ALT_BONUS_STEP = 100; // every 100 m gives coins
+let nextAltBonus = ALT_BONUS_STEP;
+
+/* ======= UI elements ======= */
+const coinDisplay = document.getElementById('coinDisplay');
+const altDisplay = document.getElementById('alt');
+const currentName = document.getElementById('currentName');
+const shopRow = document.getElementById('shopRow');
+
+/* ======= localStorage helpers ======= */
+function saveState(){
+  localStorage.setItem('m_coins', String(state.coins));
+  localStorage.setItem('m_owned', JSON.stringify(state.owned));
+  localStorage.setItem('m_current', state.currentId);
+}
+
+/* ======= Init shop UI ======= */
+function buildShop(){
+  shopRow.innerHTML = '';
+  heliDefs.forEach(def=>{
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.style.border = '1px solid rgba(0,0,0,0.06)';
+    card.innerHTML = `
+      <div style="width:72px;height:40px;border-radius:6px;background:${def.color};display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700">
+        ${def.name}
+      </div>
+      <div class="small">Thrust: ${def.thrust}</div>
+      <div class="small">Maneuver: ${def.maneuver}</div>
+      <div class="small">Narxi: ${def.price} 🪙</div>
+    `;
+    const btn = document.createElement('button');
+    if(state.owned.includes(def.id)){
+      btn.textContent = (state.currentId===def.id)?'Ulanmoqda':'Tanlash';
+      btn.onclick = ()=>{ state.currentId = def.id; heliDef = getHeliDef(def.id); currentName.textContent = heliDef.name; saveState(); buildShop(); }
+    } else {
+      btn.textContent = 'Sotib ol';
+      btn.disabled = state.coins < def.price;
+      btn.onclick = ()=>{
+        if(state.coins >= def.price){
+          state.coins -= def.price;
+          state.owned.push(def.id);
+          state.currentId = def.id;
+          heliDef = getHeliDef(def.id);
+          currentName.textContent = heliDef.name;
+          updateUI();
+          saveState();
+          buildShop();
+        } else alert("Tangalar yetarli emas");
+      }
+    }
+    card.appendChild(btn);
+    shopRow.appendChild(card);
+  });
+}
+
+/* ======= Spawn gems & deliveries ======= */
+function generateGemsAndDeliveries(){
+  gems = [];
+  deliveries = [];
+  for(let x=300; x < world.width; x += 220 + Math.random()*200){
+    gems.push({x, y: 10 + Math.random()*160, collected:false, v:1});
+  }
+  // deliveries: a few target points
+  for(let i=0;i<5;i++){
+    const x = 600 + i*600 + Math.random()*200;
+    deliveries.push({x, reward: 20 + Math.floor(Math.random()*40), active:true});
+  }
+}
+generateGemsAndDeliveries();
+
+/* ======= Controls (touch + keyboard) ======= */
+const keys = { left:false, right:false, up:false, down:false };
+
+document.getElementById('leftBtn').addEventListener('pointerdown', ()=>keys.left=true);
+document.getElementById('leftBtn').addEventListener('pointerup', ()=>keys.left=false);
+document.getElementById('leftBtn').addEventListener('pointerleave', ()=>keys.left=false);
+
+document.getElementById('rightBtn').addEventListener('pointerdown', ()=>keys.right=true);
+document.getElementById('rightBtn').addEventListener('pointerup', ()=>keys.right=false);
+document.getElementById('rightBtn').addEventListener('pointerleave', ()=>keys.right=false);
+
+document.getElementById('upBtn').addEventListener('pointerdown', ()=>keys.up=true);
+document.getElementById('upBtn').addEventListener('pointerup', ()=>keys.up=false);
+document.getElementById('upBtn').addEventListener('pointerleave', ()=>keys.up=false);
+
+document.getElementById('downBtn').addEventListener('pointerdown', ()=>keys.down=true);
+document.getElementById('downBtn').addEventListener('pointerup', ()=>keys.down=false);
+document.getElementById('downBtn').addEventListener('pointerleave', ()=>keys.down=false);
+
+window.addEventListener('keydown', e=>{
+  if(e.key==='ArrowLeft') keys.left=true;
+  if(e.key==='ArrowRight') keys.right=true;
+  if(e.key==='ArrowUp') keys.up=true;
+  if(e.key==='ArrowDown') keys.down=true;
+});
+window.addEventListener('keyup', e=>{
+  if(e.key==='ArrowLeft') keys.left=false;
+  if(e.key==='ArrowRight') keys.right=false;
+  if(e.key==='ArrowUp') keys.up=false;
+  if(e.key==='ArrowDown') keys.down=false;
+});
+
+/* ======= UI update ======= */
+function updateUI(){
+  coinDisplay.textContent = state.coins;
+  altDisplay.textContent = Math.max(0, Math.round(heli.y));
+  currentName.textContent = heliDef.name;
+  buildShop();
+}
+updateUI();
+
+/* ======= Game physics & loop ======= */
+let last = performance.now();
+function step(now){
+  const dt = Math.min(40, now - last) / 16.66; // normalized to ~60fps
+  last = now;
+
+  // Update heliDef in case player changed in shop
+  heliDef = getHeliDef(state.currentId);
+
+  // Controls affect velocities
+  // Vertical thrust (up increases altitude)
+  if(keys.up){
+    heli.vy += heliDef.thrust * dt * 0.9;
+  } else {
+    // gravity-like pull down
+    heli.vy -= 0.12 * dt;
+  }
+  if(keys.down){
+    heli.vy -= 0.2 * dt;
+  }
+  // Horizontal control
+  if(keys.left) heli.vx -= 0.08 * dt * heliDef.maneuver;
+  if(keys.right) heli.vx += 0.08 * dt * heliDef.maneuver;
+
+  // Damping
+  heli.vx *= 0.995;
+  heli.vy *= 0.998;
+
+  // Apply velocities to world position & altitude
+  heli.x += heli.vx * dt * 8;        // move along world
+  heli.y += heli.vy * dt * 10;       // altitude change scaled
+
+  // Prevent negative altitude below ground (ground at y=0)
+  if(heli.y < 0){ heli.y = 0; heli.vy = Math.max(0, heli.vy); }
+  // Cap altitude
+  if(heli.y > 2000){ heli.y = 2000; heli.vy = 0; }
+
+  // Increase distance as you move right
+  state.distance += heli.vx * dt * 0.2;
+  if(state.distance < 0) state.distance = 0;
+
+  // Camera follows heli.x
+  cameraX = heli.x - canvas.clientWidth/2;
+  if(cameraX < 0) cameraX = 0;
+  if(cameraX > world.width - canvas.clientWidth) cameraX = world.width - canvas.clientWidth;
+
+  // Collect gems
+  gems.forEach(g=>{
+    if(!g.collected){
+      // check if near (horizontal) and altitude similar
+      const screenX = g.x - cameraX;
+      const hx = heli.x;
+      const dist = Math.abs(g.x - hx);
+      const altDiff = Math.abs(g.y - heli.y);
+      if(dist < 40 && altDiff < 35){
+        g.collected = true;
+        state.coins += 1;
+        updateUI();
+        saveState();
+      }
+    }
+  });
+
+  // Altitude bonus
+  if(heli.y >= nextAltBonus){
+    const give = Math.floor(nextAltBonus / 100) * 2; // bonus scale
+    state.coins += give;
+    nextAltBonus += ALT_BONUS_STEP;
+    updateUI();
+    saveState();
+    // small feedback: console
+    // alert(`Bonus: ${give} olmos!`);
+  }
+
+  // Delivery handling: if near delivery x and low altitude and low vertical speed -> deliver
+  deliveries.forEach(d=>{
+    if(d.active){
+      const dist = Math.abs(d.x - heli.x);
+      if(dist < 50 && heli.y < 40 && Math.abs(heli.vy) < 0.6){
+        // deliver
+        d.active = false;
+        state.coins += d.reward;
+        updateUI();
+        saveState();
+      }
+    }
+  });
+
+  // Boundaries for heli.x
+  if(heli.x < 0) { heli.x = 0; heli.vx = 0; }
+  if(heli.x > world.width) { heli.x = world.width; heli.vx = 0; }
+
+  // Draw
+  draw();
+
+  requestAnimationFrame(step);
+}
+
+/* ======= Drawing ======= */
+function draw(){
+  // Clear
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.save();
+  // scale for device pixel ratio already set via fitCanvas
+  // translate for camera
+  ctx.translate(-cameraX, 0);
+
+  // Sky gradient background (simple)
+  ctx.fillStyle = '#cfefff';
+  ctx.fillRect(cameraX, 0, canvas.clientWidth, canvas.clientHeight);
+
+  // Ground (hills) — draw simple shifting hills
+  const H = canvas.clientHeight;
+  ctx.fillStyle = '#7fb069';
+  ctx.beginPath();
+  ctx.moveTo(cameraX, H);
+  for(let i=0;i<Math.ceil(world.width/100);i++){
+    const px = i*100;
+    const h = 40 + 30*Math.sin(i*1.3 + state.distance*0.01);
+    ctx.quadraticCurveTo(px + 50, H - h, px + 100, H);
+  }
+  ctx.lineTo(cameraX + canvas.clientWidth, H);
+  ctx.closePath();
+  ctx.fill();
+
+  // Draw delivery markers
+  deliveries.forEach(d=>{
+    if(d.active){
+      const sx = d.x;
+      const sy = 40;
+      ctx.fillStyle = '#ffcc00';
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx+12, sy+24);
+      ctx.lineTo(sx-12, sy+24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#b8860b';
+      ctx.stroke();
+      ctx.fillStyle = '#000';
+      ctx.font = '12px Arial';
+      ctx.fillText(`${d.reward}🪙`, sx-16, sy+40);
+    } else {
+      // faded
+      ctx.fillStyle = 'rgba(0,0,0,0.08)';
+      ctx.fillRect(d.x-8, 40, 16, 24);
+    }
+  });
+
+  // Draw gems (coins)
+  gems.forEach(g=>{
+    if(!g.collected){
+      ctx.fillStyle = '#ffd700';
+      ctx.beginPath();
+      ctx.arc(g.x, 60 + (g.y%20), 8, 0, Math.PI*2);
+      ctx.fill();
+      ctx.strokeStyle = '#b8860b';
+      ctx.stroke();
+    }
+  });
+
+  // Draw helicopter at heli.x, altitude (map altitude -> screen y)
+  const hx = heli.x;
+  const hy = Math.max(40, canvas.clientHeight - 120 - (heli.y * 0.25)); // higher altitude => higher on screen
+
+  // Rotor shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  ctx.beginPath();
+  ctx.ellipse(hx, hy+34, 34, 10, 0, 0, Math.PI*2);
+  ctx.fill();
+
+  // Helicopter body as simple rectangle and tail
+  const w = 90, h = 30;
+  ctx.save();
+  ctx.translate(hx, hy);
+  ctx.rotate(heli.vx * 0.02);
+  ctx.fillStyle = heliDef.color;
+  ctx.fillRect(-w/2, -h/2, w, h);
+  // cockpit
+  ctx.fillStyle = '#ffffff66';
+  ctx.fillRect(-w/2+6, -h/2+6, 28, 18);
+  // tail
+  ctx.fillStyle = heliDef.color;
+  ctx.fillRect(w/2 - 10, -6, 30, 12);
+  // rotor
+  ctx.fillStyle = '#333';
+  ctx.fillRect(-8, -h/2 - 10, 16, 3);
+  ctx.restore();
+
+  // HUD overlay (coins, alt) — but main HUD outside canvas
+  ctx.restore();
+}
+
+/* ======= Start game ======= */
+function resetGame(){
+  heli.x = 80;
+  heli.y = 20;
+  heli.vx = 0;
+  heli.vy = 0;
+  state.distance = 0;
+  nextAltBonus = ALT_BONUS_STEP;
+  generateGemsAndDeliveries();
+  updateUI();
+  saveState();
+}
+resetGame();
+requestAnimationFrame(step);
+
+/* ======= Initial UI render ======= */
+updateUI();
+
+/* ======= Helpful: tap canvas to show delivery list ======= */
+canvas.addEventListener('click', ()=>{
+  const active = deliveries.filter(d=>d.active).map(d=>Math.round(d.x)+':'+d.reward+'🪙');
+  alert('Manzillar (active):\n' + (active.length?active.join('\n'):'Yo‘q'));
+});
+</script>
+
+</body>
+</html>

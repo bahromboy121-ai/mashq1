@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <title>Otishma O'yini — Ball va Do'kon</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      color: #eee;
+      font-family: sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+    }
+    #hud {
+      width: 800px;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+    }
+    #game {
+      border: 3px solid #ccc;
+      background: linear-gradient(#3a3a3a, #222);
+    }
+    #shop {
+      width: 800px;
+      display:flex;
+      justify-content:space-between;
+      gap:10px;
+      color: #ddd;
+    }
+    .shop-item {
+      background: #222;
+      border:1px solid #444;
+      padding:8px;
+      width: 32%;
+    }
+    button.buy {
+      margin-top:8px;
+      padding:6px 10px;
+      background:#6a9;
+      border:none;
+      color:#012;
+      cursor:pointer;
+    }
+    button.buy:disabled {opacity:0.5; cursor:not-allowed}
+    small {color:#aaa}
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div>Ball: <span id="score">0</span></div>
+    <div>Qurol: <span id="weaponName">Pistol</span> (<span id="ammo">∞</span>)</div>
+    <div>O'q: <span id="bulletsFired">0</span></div>
+    <div style="font-size:12px; color:#ccc">Harakat: WASD / o'q otish: Space / Do'konga sotib olish: tugma yoki tugma bosish</div>
+  </div>
+
+  <canvas id="game" width="800" height="500"></canvas>
+
+  <div id="shop">
+    <div class="shop-item">
+      <h4>Pistol (Boshlang'ich)</h4>
+      <div>Tezlik: O'rtacha | Zarba: 1</div>
+      <div>Narx: 0 (sizda boshlanishda bor)</div>
+      <small>Tugma: 1</small>
+      <button class="buy" data-item="pistol" disabled>Olingan</button>
+    </div>
+    <div class="shop-item">
+      <h4>Avtomat (SMG)</h4>
+      <div>Tezlik: Tez | Zarba: 1</div>
+      <div>Narx: 50 ball</div>
+      <small>Tugma: 2</small>
+      <button class="buy" data-item="smg">Sotib olish</button>
+    </div>
+    <div class="shop-item">
+      <h4>Snayper</h4>
+      <div>Tezlik: Sekin | Zarba: 3</div>
+      <div>Narx: 150 ball</div>
+      <small>Tugma: 3</small>
+      <button class="buy" data-item="sniper">Sotib olish</button>
+    </div>
+  </div>
+
+<script>
+/* ====== O'YIN KODI ======
+   - Oddiy top-down sahna
+   - O'yinchi silueti, o'q va dushmanlar
+   - Ball yig'ish va do'kon
+   - No-graphic (no gore)
+*/
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+let score = 0;
+let bulletsFired = 0;
+
+const scoreEl = document.getElementById('score');
+const weaponNameEl = document.getElementById('weaponName');
+const ammoEl = document.getElementById('ammo');
+const bulletsFiredEl = document.getElementById('bulletsFired');
+
+function updateHUD(){
+  scoreEl.textContent = score;
+  weaponNameEl.textContent = player.weapon.name;
+  ammoEl.textContent = player.weapon.infinite ? '∞' : player.weapon.ammo;
+  bulletsFiredEl.textContent = bulletsFired;
+}
+
+/* --- O'yinchi --- */
+const player = {
+  x: W/2 - 15,
+  y: H - 90,
+  w: 30,
+  h: 50,
+  speed: 3.5,
+  color: '#6f6',
+  weapon: null,
+  ownedWeapons: { pistol: true }, // boshlang'ichda pistol bor
+};
+
+/* --- Qurollar definitsiyasi --- */
+const WEAPONS = {
+  pistol: { name:'Pistol', dmg:1, rate: 350, speed: 8, ammo: Infinity, price:0, infinite:true },
+  smg:    { name:'SMG',    dmg:1, rate: 120, speed: 10, ammo: 120, price:50, infinite:false },
+  sniper: { name:'Sniper', dmg:3, rate: 700, speed: 12, ammo: 20, price:150, infinite:false },
+};
+
+// default qurol
+player.weapon = {...WEAPONS.pistol};
+
+/* --- Dushmanlar --- */
+const enemies = [];
+const bullets = [];
+const enemySpawnInterval = 1200; // ms
+let lastSpawn = 0;
+
+/* --- Input --- */
+const keys = {};
+window.addEventListener('keydown', e=>{
+  keys[e.key.toLowerCase()] = true;
+  // do'konning buy tugmalari 1,2,3 bilan ham
+  if(e.key === '1') buyWeapon('pistol');
+  if(e.key === '2') buyWeapon('smg');
+  if(e.key === '3') buyWeapon('sniper');
+});
+window.addEventListener('keyup', e=> keys[e.key.toLowerCase()] = false);
+
+/* --- Otish boshqaruvi (rate limit) --- */
+let lastShot = 0;
+function tryShoot(time){
+  const w = player.weapon;
+  if(time - lastShot < w.rate) return;
+  if(!w.infinite && w.ammo <= 0) return; // o'q tugadi
+  // yarating o'q
+  const bx = player.x + player.w/2;
+  const by = player.y;
+  bullets.push({
+    x: bx, y: by,
+    vx: 0, vy: -w.speed,
+    dmg: w.dmg,
+    color: '#ffeb3b',
+    fromPlayer: true,
+  });
+  lastShot = time;
+  bulletsFired++;
+  if(!w.infinite) w.ammo--;
+}
+
+/* --- Dushman yaratish --- */
+function spawnEnemy(){
+  // dushman turini random
+  const type = Math.random() < 0.2 ? 'strong' : 'normal';
+  const w = 28, h = 48;
+  const x = Math.random() * (W - w);
+  const y = -h - Math.random()*200;
+  const speedY = 1.0 + Math.random()*1.6;
+  const hp = type === 'strong' ? 2 : 1;
+  enemies.push({
+    x, y, w, h,
+    speedY,
+    hp,
+    color: type === 'strong' ? '#f66' : '#d55',
+    wobble: Math.random() * 0.02,
+    dirX: Math.random() < 0.5 ? -1 : 1,
+    speedX: Math.random()*1.2
+  });
+}
+
+/* --- Xaritalar / Chegaralar / Kupaytiruv --- */
+function rectsCollide(a,b){
+  return !(a.x > b.x + b.w || a.x + a.w < b.x || a.y > b.y + b.h || a.y + a.h < b.y);
+}
+
+/* --- Do'kon (sotib olish) --- */
+function buyWeapon(key){
+  const item = WEAPONS[key];
+  if(!item) return;
+  if(player.ownedWeapons[key]) {
+    // agar mavjud bo'lsa, ammo refill bo'lsin (faqat agar ammo cheklangan bo'lsa)
+    if(!item.infinite) {
+      // refill price: 25% narxi
+      const refillCost = Math.max(10, Math.floor(item.price * 0.25));
+      if(score >= refillCost){
+        score -= refillCost;
+        // agar o'zinikiga ega bo'lsa ammo to'ldirish uchun
+        player.weapon.ammo = item.ammo;
+        updateHUD();
+        return;
+      } else return;
+    } else return;
+  }
+  if(score >= item.price){
+    score -= item.price;
+    player.ownedWeapons[key] = true;
+    // qurol avtomatik tanlanadi
+    player.weapon = {...item};
+    updateHUD();
+    // yangilash shop tugma holati
+    updateShopButtons();
+  } else {
+    // pul yetarli emas
+  }
+}
+
+/* --- Shop button hookup --- */
+const buyButtons = document.querySelectorAll('button.buy');
+buyButtons.forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const it = btn.dataset.item;
+    buyWeapon(it);
+  });
+});
+function updateShopButtons(){
+  buyButtons.forEach(btn=>{
+    const it = btn.dataset.item;
+    if(player.ownedWeapons[it]) {
+      btn.textContent = 'Olingan';
+      btn.disabled = true;
+      btn.style.background = '#999';
+    } else {
+      btn.textContent = 'Sotib olish';
+      btn.disabled = false;
+      btn.style.background = '#6a9';
+    }
+    // disable agar ball yetmasa
+    const item = WEAPONS[it];
+    if(score < item.price) btn.disabled = player.ownedWeapons[it] ? true : false;
+  });
+}
+
+/* --- O'yin loop --- */
+let lastTime = performance.now();
+function update(time){
+  const dt = time - lastTime;
+  lastTime = time;
+
+  // spawn
+  if(time - lastSpawn > enemySpawnInterval){
+    spawnEnemy();
+    lastSpawn = time;
+  }
+
+  // input: harakat
+  let mvX = 0, mvY = 0;
+  if(keys['a'] || keys['arrowleft']) mvX = -1;
+  if(keys['d'] || keys['arrowright']) mvX = 1;
+  if(keys['w'] || keys['arrowup']) mvY = -1;
+  if(keys['s'] || keys['arrowdown']) mvY = 1;
+  const mag = Math.hypot(mvX,mvY) || 1;
+  player.x += (mvX/mag) * player.speed * (dt/16);
+  player.y += (mvY/mag) * player.speed * (dt/16);
+
+  // cap position
+  player.x = Math.max(0, Math.min(W - player.w, player.x));
+  player.y = Math.max(0, Math.min(H - player.h, player.y));
+
+  // shooting
+  if(keys[' '] || keys['spacebar']) tryShoot(time);
+
+  // update bullets
+  for(let i = bullets.length - 1; i >= 0; i--){
+    const b = bullets[i];
+    b.x += b.vx * (dt/16);
+    b.y += b.vy * (dt/16);
+
+    // remove if outside
+    if(b.y < -20 || b.y > H + 20 || b.x < -20 || b.x > W + 20){
+      bullets.splice(i,1);
+      continue;
+    }
+
+    // if player bullet, check enemies
+    if(b.fromPlayer){
+      for(let j = enemies.length -1; j>=0; j--){
+        const e = enemies[j];
+        if(rectsCollide({x:b.x-3,y:b.y-3,w:6,h:6}, e)){
+          e.hp -= b.dmg;
+          // add small "hit" effect — push a short-lived bullet-ish particle (we'll just flash)
+          bullets.splice(i,1);
+          if(e.hp <= 0){
+            // o'ldirish (no-graphic): ball bering va tiny effect
+            score += (e.color === '#f66' ? 3 : 1); // kuchli boss uchun ko'proq point
+            // remove enemy
+            enemies.splice(j,1);
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  // update enemies
+  for(let e of enemies){
+    e.y += e.speedY * (dt/16);
+    e.x += e.dirX * e.speedX * (dt/16);
+    // o'zgarish chegaralari
+    if(e.x < 0){ e.x = 0; e.dirX *= -1; }
+    if(e.x + e.w > W){ e.x = W - e.w; e.dirX *= -1; }
+
+    // agar pastga tushib o'lsa, o'yinchiga zarar yetkazish (yoki ball kamaytir)
+    if(e.y > H){
+      // o'chirib yuboramiz (playerga zarar bermasdan)
+      e.y = H + 100;
+    }
+
+    // optional: dushmanlar o'zi ham urishi mumkin — lekin soddaligi uchun hozir yo'q
+  }
+
+  // tozalash: o'rindi yetib ketganlarni filterlash
+  for(let k = enemies.length -1; k>=0; k--){
+    if(enemies[k].y > H+200) enemies.splice(k,1);
+  }
+
+  // update hud and shop buttons
+  updateHUD();
+  updateShopButtons();
+
+  // render
+  draw();
+
+  requestAnimationFrame(update);
+}
+
+/* --- Draw --- */
+function draw(){
+  // fon
+  ctx.fillStyle = '#2b2b2b';
+  ctx.fillRect(0,0,W,H);
+
+  // road stripes
+  ctx.fillStyle = '#666';
+  const laneW = 120;
+  for(let i=0;i<3;i++){
+    const lx = i*laneW + 40;
+    ctx.fillRect(lx,0, laneW-30, H);
+  }
+  // center dashed lines
+  ctx.strokeStyle = '#ddd';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([20,20]);
+  ctx.beginPath();
+  ctx.moveTo(W/2,0); ctx.lineTo(W/2,H);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // player
+  drawPlayer();
+
+  // enemies
+  for(let e of enemies) drawEnemy(e);
+
+  // bullets
+  for(let b of bullets) drawBullet(b);
+
+  // simple score text overlay
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(6,6,180,36);
+  ctx.fillStyle = '#fff';
+  ctx.font = '14px sans-serif';
+  ctx.fillText('Ball: ' + score, 12, 28);
+}
+
+/* --- Draw helper functions --- */
+function drawPlayer(){
+  const p = player;
+  // body
+  ctx.fillStyle = p.color;
+  roundRect(ctx, p.x, p.y, p.w, p.h, 6, true, false);
+
+  // head / cabin
+  ctx.fillStyle = '#2a2';
+  ctx.fillRect(p.x + 6, p.y + 4, p.w - 12, 14);
+
+  // gun indicator (small rectangle)
+  ctx.fillStyle = '#222';
+  ctx.fillRect(p.x + p.w/2 - 3, p.y - 10, 6, 10);
+  // weapon icon text
+  ctx.fillStyle = '#fff';
+  ctx.font = '11px sans-serif';
+  ctx.fillText(player.weapon.name, p.x - 6, p.y + p.h + 14);
+}
+
+function drawEnemy(e){
+  // simple humanoid silhouette: head + body + legs
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  // body
+  ctx.fillStyle = e.color;
+  ctx.fillRect(6, 10, e.w-12, e.h-10);
+  // head
+  ctx.fillStyle = '#222';
+  ctx.beginPath();
+  ctx.arc(e.w/2, 6, 6, 0, Math.PI*2);
+  ctx.fill();
+  // eyes (just dots)
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(e.w/2 - 5, 4, 3, 2);
+  ctx.fillRect(e.w/2 + 2, 4, 3, 2);
+  // hp bar
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, -8, e.w, 5);
+  ctx.fillStyle = '#0f0';
+  const pct = Math.max(0, e.hp) / (e.hp > 1 ? 2 : 1);
+  ctx.fillRect(0, -8, e.w * Math.min(1,pct), 5);
+
+  ctx.restore();
+}
+
+function drawBullet(b){
+  ctx.fillStyle = b.color;
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, 4, 0, Math.PI*2);
+  ctx.fill();
+}
+
+/* --- utility: rounded rect --- */
+function roundRect(ctx, x, y, w, h, r, fill, stroke) {
+  if (typeof stroke == 'undefined') stroke = true;
+  if (typeof r === 'undefined') r = 5;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  if (fill) ctx.fill();
+  if (stroke) ctx.stroke();
+}
+
+/* --- boshlash --- */
+updateHUD();
+updateShopButtons();
+requestAnimationFrame(update);
+
+/* --- Qo'shimcha: o'yinchining qurolini change qilish (do'konda) --- */
+window.addEventListener('keydown', e=>{
+  if(e.key === 'q'){ // qurolni almashtirish: sikllash
+    const ownedKeys = Object.keys(player.ownedWeapons).filter(k=>player.ownedWeapons[k]);
+    if(ownedKeys.length <= 1) return;
+    const cur = Object.keys(WEAPONS).findIndex(k => WEAPONS[k].name === player.weapon.name);
+    // find index of current in owned
+    let idx = ownedKeys.indexOf(Object.keys(WEAPONS).find(k=>WEAPONS[k].name === player.weapon.name));
+    idx = (idx + 1) % ownedKeys.length;
+    player.weapon = {...WEAPONS[ownedKeys[idx]]};
+    updateHUD();
+  }
+});
+
+/* --- Tabiiy muhit: qisqa tavsiyalar --- */
+/* 
+   - Space bilan o'q otasiz.
+   - 2-chi va 3-chi qurollar do'konda sotib olinadi (agar balingiz yetarli bo'lsa).
+   - Q orqali o'zingizga tegishli qurollar o'rtasida almashtirasiz.
+   - Qo'shimcha xususiyatlar: reload, dushman o'q otishi, mobil nazoratlar va sound effectlar.
+*/
+
+</script>
+</body>
+</html>

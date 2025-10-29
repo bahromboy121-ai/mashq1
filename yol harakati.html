@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Yol Harakati Belgisi Testi</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    max-width: 500px;
+    margin: 40px auto;
+    padding: 20px;
+    background: #f0f8ff;
+    border-radius: 8px;
+    box-shadow: 0 0 15px rgba(0,0,0,0.1);
+  }
+  h2 {
+    text-align: center;
+  }
+  .sign-container {
+    text-align: center;
+    margin-bottom: 20px;
+  }
+  .sign-container img {
+    max-width: 150px;
+    height: auto;
+  }
+  form {
+    display: flex;
+    flex-direction: column;
+  }
+  label {
+    margin-bottom: 10px;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  button {
+    margin-top: 20px;
+    padding: 12px;
+    background-color: #007bff;
+    color: white;
+    font-size: 16px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  button:hover {
+    background-color: #0056b3;
+  }
+  .result {
+    margin-top: 20px;
+    font-weight: bold;
+    font-size: 18px;
+    text-align: center;
+  }
+  .correct {
+    color: green;
+  }
+  .incorrect {
+    color: red;
+  }
+</style>
+</head>
+<body>
+
+<h2>Yol Harakati Belgisi Testi</h2>
+
+<div class="sign-container">
+  <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/7/7f/Traffic_sign_B1_-_No_entry.svg/1200px-Traffic_sign_B1_-_No_entry.svg.png" alt="Belgi" id="signImage">
+</div>
+
+<form id="quizForm">
+  <label><input type="radio" name="answer" value="A" required> A) Kirish taqiqlandi</label>
+  <label><input type="radio" name="answer" value="B"> B) Tezlikni oshirish mumkin</label>
+  <label><input type="radio" name="answer" value="C"> C) Yo‘l berish majburiy</label>
+  <label><input type="radio" name="answer" value="D"> D) Avtomobil yo‘li</label>
+
+  <button type="submit">Javobni tekshirish</button>
+</form>
+
+<div class="result" id="result"></div>
+
+<script>
+  const correctAnswer = "A"; // To'g'ri javob
+  const form = document.getElementById('quizForm');
+  const resultDiv = document.getElementById('result');
+
+  form.addEventListener('submit', function(e) {
+    e.preventDefault();
+    const selected = document.querySelector('input[name="answer"]:checked').value;
+
+    if (selected === correctAnswer) {
+      resultDiv.textContent = "To'g'ri javob! 🎉";
+      resultDiv.className = "result correct";
+    } else {
+      resultDiv.textContent = "Noto'g'ri javob. ❌";
+      resultDiv.className = "result incorrect";
+    }
+  });
+</script>
+
+</body>
+</html>

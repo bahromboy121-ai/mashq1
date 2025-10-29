@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <title>Otishma O'yini — Ball va Do'kon</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      color: #eee;
+      font-family: sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+    }
+    #hud {
+      width: 800px;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+    }
+    #game {
+      border: 3px solid #ccc;
+      background: linear-gradient(#3a3a3a, #222);
+    }
+    #shop {
+      width: 800px;
+      display:flex;
+      justify-content:space-between;
+      gap:10px;
+      color: #ddd;
+    }
+    .shop-item {
+      background: #222;
+      border:1px solid #444;
+      padding:8px;
+      width: 32%;
+    }
+    button.buy {
+      margin-top:8px;
+      padding:6px 10px;
+      background:#6a9;
+      border:none;
+      color:#012;
+      cursor:pointer;
+    }
+    button.buy:disabled {opacity:0.5; cursor:not-allowed}
+    small {color:#aaa}
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div>Ball: <span id="score">0</span></div>
+    <div>Qurol: <span id="weaponName">Pistol</span> (<span id="ammo">∞</span>)</div>
+    <div>O'q: <span id="bulletsFired">0</span></div>
+    <div style="font-size:12px; color:#ccc">Harakat: WASD / o'q otish: Space / Do'konga sotib olish: tugma yoki tugma bosish</div>
+  </div>
+
+  <canvas id="game" width="800" height="500"></canvas>
+
+  <div id="shop">
+    <div class="shop-item">
+      <h4>Pistol (Boshlang'ich)</h4>
+      <div>Tezlik: O'rtacha | Zarba: 1</div>
+      <div>Narx: 0 (sizda boshlanishda bor)</div>
+      <small>Tugma: 1</small>
+      <button class="buy" data-item="pistol" disabled>Olingan</button>
+    </div>
+    <div class="shop-item">
+      <h4>Avtomat (SMG)</h4>
+      <div>Tezlik: Tez | Zarba: 1</div>
+      <div>Narx: 50 ball</div>
+      <small>Tugma: 2</small>
+      <button class="buy" data-item="smg">Sotib olish</button>
+    </div>
+    <div class="shop-item">
+      <h4>Snayper</h4>
+      <div>Tezlik: Sekin | Zarba: 3</div>
+      <div>Narx: 150 ball</div>
+      <small>Tugma: 3</small>
+      <button class="buy" data-item="sniper">Sotib olish</button>
+    </div>
+  </div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+let score = 0;
+let bulletsFired = 0;
+
+const scoreEl = document.getElementById('score');
+const weaponNameEl = document.getElementById('weaponName');
+const ammoEl = document.getElementById('ammo');
+const bulletsFiredEl = document.getElementById('bulletsFired');
+
+function updateHUD(){
+  scoreEl.textContent = score;
+  weaponNameEl.textContent = player.weapon.name;
+  ammoEl.textContent = player.weapon.infinite ? '∞' : player.weapon.ammo;
+  bulletsFiredEl.textContent = bulletsFired;
+}
+
+/* --- O'yinchi --- */
+const player = {
+  x: W/2 - 15,
+  y: H - 90,
+  w: 30,
+  h: 50,
+  speed: 3.5,
+  color: '#6f6',
+  weapon: null,
+  ownedWeapons: { pistol: true }, // boshlang'ichda pistol bor
+};
+
+/* --- Qurollar definitsiyasi --- */
+const WEAPONS = {
+  pistol: { name:'Pistol', dmg:1, rate: 150, speed: 8, ammo: Infinity, price:0, infinite:true },
+  smg:    { name:'SMG',    dmg:1, rate: 120, speed: 10, ammo: 120, price:50, infinite:false },
+  sniper: { name:'Sniper', dmg:3, rate: 700, speed: 12, ammo: 20, price:150, infinite:false },
+};
+
+// default qurol
+player.weapon = {...WEAPONS.pistol};
+
+/* --- Dushmanlar --- */
+const enemies = [];
+const bullets = [];
+const enemySpawnInterval = 1200; // ms
+let lastSpawn = 0;
+
+/* --- Input --- */
+const keys = {};
+window.addEventListener('keydown', e=>{
+  keys[e.key.toLowerCase()] = true;
+  // do'konning buy tugmalari 1,2,3 bilan ham
+  if(e.key === '1') buyWeapon('pistol');
+  if(e.key === '2') buyWeapon('smg');
+  if(e.key === '3') buyWeapon('sniper');
+});
+window.addEventListener('keyup', e=> keys[e.key.toLowerCase()] = false);
+
+/* --- Otish boshqaruvi (rate limit) --- */
+let lastShot = 0;
+function tryShoot(time){
+  const w = player.weapon;
+  if(time - lastShot < w.rate) return;
+  if(!w.infinite && w.ammo <= 0) return; // o'q tugadi
+  // yarating o'q
+  const bx = player.x + player.w/2;
+  const by = player.y;
+  bullets.push({
+    x: bx, y: by,
+    vx: 0, vy: -w.speed,
+    dmg: w.dmg,
+    color: '#ffeb3b',
+    fromPlayer: true,
+  });
+  lastShot = time;
+  bulletsFired++;
+  if(!w.infinite) w.ammo--;
+}
+
+/* --- Dushman yaratish --- */
+function spawnEnemy(){
+  // dushman turini random
+  const type = Math.random() < 0.2 ? 'strong' : 'normal';
+  const w = 28, h = 48;
+  const x = Math.random() * (W - w);
+  const y = -h - Math.random()*200;
+  const speedY = 1.0 + Math.random()*1.6;
+  const hp = type === 'strong' ? 2 : 1;
+  enemies.push({
+    x, y, w, h,
+    speedY,
+    hp,
+    color: type === 'strong' ? '#f66' : '#d55',
+    wobble: Math.random() * 0.02,
+    dirX: Math.random() < 0.5 ? -1 : 1,
+    speedX: Math.random()*1.2
+  });
+}
+
+/* --- Xaritalar / Chegaralar / Kupaytiruv --- */
+function rectsCollide(a,b){
+  return !(a.x > b.x + b.w || a.x + a.w < b.x || a.y > b.y + b.h || a.y + a.h < b.y);
+}
+
+/* --- Do'kon (sotib olish) --- */
+function buyWeapon(key){
+  const item = WEAPONS[key];
+  if(!item) return;
+  if(player.ownedWeapons[key]) {
+    if(!item.infinite) {
+      const refillCost = Math.max(10, Math.floor(item.price * 0.25));
+      if(score >= refillCost){
+        score -= refillCost;
+        player.weapon.ammo = item.ammo;
+        updateHUD();
+        return;
+      } else return;
+    } else return;
+  }
+  if(score >= item.price){
+    score -= item.price;
+    player.ownedWeapons[key] = true;
+    player.weapon = {...item};
+    updateHUD();
+    updateShopButtons();
+  }
+}
+
+/* --- Shop button hookup --- */
+const buyButtons = document.querySelectorAll('button.buy');
+buyButtons.forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const it = btn.dataset.item;
+    buyWeapon(it);
+  });
+});
+function updateShopButtons(){
+  buyButtons.forEach(btn=>{
+    const it = btn.dataset.item;
+    if(player.ownedWeapons[it]) {
+      btn.textContent = 'Olingan';
+      btn.disabled = true;
+      btn.style.background = '#999';
+    } else {
+      btn.textContent = 'Sotib olish';
+      btn.disabled = false;
+      btn.style.background = '#6a9';
+    }
+    const item = WEAPONS[it];
+    if(score < item.price) btn.disabled = player.ownedWeapons[it] ? true : false;
+  });
+}
+
+/* --- O'yin loop --- */
+let lastTime = performance.now();
+function update(time){
+  const dt = time - lastTime;
+  lastTime = time;
+
+  if(time - lastSpawn > enemySpawnInterval){
+    spawnEnemy();
+    lastSpawn = time;
+  }
+
+  let mvX = 0, mvY = 0;
+  if(keys['a'] || keys['arrowleft']) mvX = -1;
+  if(keys['d'] || keys['arrowright']) mvX = 1;
+  if(keys['w'] || keys['arrowup']) mvY = -1;
+  if(keys['s'] || keys['arrowdown']) mvY = 1;
+  const mag = Math.hypot(mvX,mvY) || 1;
+  player.x += (mvX/mag) * player.speed * (dt/16);
+  player.y += (mvY/mag) * player.speed * (dt/16);
+
+  player.x = Math.max(0, Math.min(W - player.w, player.x));
+  player.y = Math.max(0, Math.min(H -

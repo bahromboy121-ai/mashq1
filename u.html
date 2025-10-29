@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Uzum Market Zakaz</title>
+  <style>
+    body {
+      background: linear-gradient(to right, #f7f8fa, #d4e0f0);
+      font-family: 'Segoe UI', sans-serif;
+      text-align: center;
+      padding: 50px;
+    }
+
+    .container {
+      background: white;
+      padding: 40px;
+      border-radius: 15px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+      display: inline-block;
+    }
+
+    .title {
+      font-size: 32px;
+      font-weight: bold;
+      color: #6a1b9a;
+      margin-bottom: 20px;
+    }
+
+    .stars {
+      font-size: 30px;
+      color: gold;
+      margin-bottom: 20px;
+    }
+
+    .btn-zakaz {
+      background-color: #6a1b9a;
+      color: white;
+      padding: 15px 35px;
+      font-size: 18px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.3s ease;
+    }
+
+    .btn-zakaz:hover {
+      background-color: #8e24aa;
+    }
+
+    .message {
+      margin-top: 30px;
+      font-size: 20px;
+      color: green;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div class="title">🌟 Uzum Market Zakaz 🌟</div>
+    <div class="stars">⭐️⭐️⭐️⭐️⭐️</div>
+    <button class="btn-zakaz" onclick="zakazBer()">Zakaz Berish</button>
+    <div class="message" id="xabar">✅ Zakazingiz qabul qilindi!</div>
+  </div>
+
+  <script>
+    function zakazBer() {
+      // Tugma bosilganda xabar ko‘rsatiladi
+      document.getElementById("xabar").style.display = "block";
+    }
+  </script>
+
+</body>
+</html>

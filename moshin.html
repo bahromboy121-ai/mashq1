@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>Mobil Car Game — Tangalar va Doʻkon</title>
+<style>
+  :root{
+    --bg:#0f1724; --track:#1f2937; --panel:#111827; --accent:#06b6d4;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:Inter,system-ui,Segoe UI,Roboto,Arial;
+    background:linear-gradient(180deg,var(--bg),#071028);
+    color:#e6eef8; display:flex;align-items:center;justify-content:center;
+    min-height:100vh;padding:16px;
+  }
+
+  /* Game container */
+  #gameWrap{
+    width:100%; max-width:420px; height:820px; background:var(--track);
+    border-radius:18px; overflow:hidden; position:relative; box-shadow:0 10px 40px rgba(2,6,23,0.7);
+    display:flex; flex-direction:column;
+  }
+
+  /* Top HUD */
+  .hud{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:12px 14px; background:linear-gradient(90deg, rgba(255,255,255,0.02), transparent);
+    gap:8px;
+  }
+  .coins{
+    display:flex;align-items:center;gap:8px;font-weight:600;
+  }
+  .coins .icon{width:26px;height:26px;background:gold;border-radius:50%;display:inline-block;
+    box-shadow:inset 0 -3px 6px rgba(0,0,0,0.3);color:#111; text-align:center;line-height:26px;font-weight:700;}
+  button.hudBtn{
+    background:transparent;border:1px solid rgba(255,255,255,0.06);color:inherit;padding:8px 10px;border-radius:10px;
+  }
+
+  /* Play area */
+  #playArea{
+    flex:1; position:relative; background:linear-gradient(180deg,#18202a,#0b1220);
+    margin:12px; border-radius:12px; overflow:hidden;
+  }
+  .road{
+    position:absolute; inset:0; display:flex;justify-content:center;
+  }
+  .lane{
+    width:260px; height:100%; background:linear-gradient(180deg,#263238,#172027);
+    margin:auto; border-radius:8px; box-shadow:inset 0 0 0 6px rgba(255,255,255,0.02);
+    position:relative; overflow:hidden;
+  }
+
+  /* Car */
+  #car{
+    position:absolute; bottom:22px; left:110px; width:40px; height:80px;
+    background:#ef4444; border-radius:10px; box-shadow:0 6px 18px rgba(0,0,0,0.6);
+    display:flex;align-items:flex-start;justify-content:center;padding-top:8px;
+    transition:left .08s linear, transform .08s linear;
+  }
+  #car .wind{width:26px;height:20px;background:rgba(255,255,255,0.85);border-radius:3px;}
+  /* Coins and obstacles */
+  .coin, .obstacle{
+    position:absolute; width:36px;height:36px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;font-weight:700;
+    color:#111; box-shadow:0 6px 12px rgba(0,0,0,0.45);
+  }
+  .coin{background:gold; font-size:16px;}
+  .obstacle{background:#111827;width:56px;height:20px;border-radius:6px;color:#f8fafc;font-weight:600;}
+  /* Controls */
+  .controls{
+    height:84px; display:flex; align-items:center; justify-content:space-between; padding:10px;
+    gap:8px; background:linear-gradient(0deg, rgba(255,255,255,0.02), transparent);
+  }
+  .btn{
+    flex:1; margin:0 6px; height:56px; border-radius:12px; border:none; font-weight:700;
+    background:rgba(255,255,255,0.03); color:inherit; box-shadow:inset 0 -4px 8px rgba(0,0,0,0.4);
+  }
+  .btn.big{flex:2; background:var(--accent); color:#042027;}
+  .hint{position:absolute; bottom:110px; left:50%; transform:translateX(-50%); color:#bcd; font-size:13px; opacity:.9}
+
+  /* Shop modal */
+  #shopModal{
+    position:absolute; inset:40px; background:linear-gradient(180deg,#020617cc,#001024cc);
+    border-radius:12px; padding:12px; display:none; flex-direction:column; gap:12px; z-index:40;
+    border:1px solid rgba(255,255,255,0.04);
+  }
+  .shopHeader{display:flex;justify-content:space-between;align-items:center;}
+  .shopGrid{display:grid;grid-template-columns:repeat(2,1fr); gap:10px; overflow:auto; padding-bottom:6px;}
+  .carCard{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent); padding:10px;border-radius:10px; text-align:center;}
+  .carPreview{width:60px;height:120px;margin:auto;border-radius:10px;margin-bottom:8px;}
+  .buyBtn{margin-top:6px;padding:8px;border-radius:8px;border:none;width:100%;font-weight:700;}
+  .owned{background:rgba(255,255,255,0.06); color: #a9f; }
+
+  /* small screen adjustments */
+  @media (max-width:420px){
+    #gameWrap{height:92vh}
+    .lane{width:86%}
+    #car{left:calc(50% - 20px)}
+  }
+</style>
+</head>
+<body>
+
+<div id="gameWrap" role="application" aria-label="Car game with coins and shop">
+  <div class="hud">
+    <div class="coins"><span class="icon">₿</span><div id="coinCount">0</div></div>
+    <div style="display:flex;gap:8px;">
+      <button class="hudBtn" id="shopBtn" aria-haspopup="dialog">Doʻkon</button>
+      <button class="hudBtn" id="resetBtn">Reset</button>
+    </div>
+  </div>
+
+  <div id="playArea">
+    <div class="road">
+      <div class="lane" id="lane">
+        <div id="car" aria-hidden="true"><div class="wind"></div></div>
+        <div class="hint" id="hintText">Chap/ong tugmalari yoki ekranni chap/ong teging</div>
+        <!-- dynamic coins & obstacles go here -->
+      </div>
+    </div>
+
+    <!-- Shop Modal -->
+    <div id="shopModal" role="dialog" aria-modal="true" aria-label="Doʻkon">
+      <div class="shopHeader">
+        <strong>Doʻkon — Mashinalar</strong>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <div style="font-weight:700;color:#ffd700" id="shopCoin">0</div>
+          <button id="closeShop" class="hudBtn">Yopish</button>
+        </div>
+      </div>
+      <div class="shopGrid" id="shopGrid"></div>
+    </div>
+
+  </div>
+
+  <div class="controls">
+    <button class="btn" id="leftBtn">◀</button>
+    <button class="btn big" id="upBtn">▲ (Tezlash)</button>
+    <button class="btn" id="rightBtn">▶</button>
+  </div>
+</div>
+
+<script>
+/*
+  Mobil Car Game:
+  - Pastga tushadigan tangalarni (gold coins) yig'ib coin olasiz.
+  - Qora to'siqlardan qoching (agas urilsangiz, o'yin tugaydi).
+  - Tangalarni yig'ib do'konda mashina sotib oling.
+  - Ma'lumot localStorage da saqlanadi.
+*/
+
+/* ======= Config ======= */
+const lane = document.getElementById('lane');
+const carEl = document.getElementById('car');
+const coinCountEl = document.getElementById('coinCount');
+const shopBtn = document.getElementById('shopBtn');
+const shopModal = document.getElementById('shopModal');
+const shopGrid = document.getElementById('shopGrid');
+const shopCoin = document.getElementById('shopCoin');
+const closeShop = document.getElementById('closeShop');
+const leftBtn = document.getElementById('leftBtn');
+const rightBtn = document.getElementById('rightBtn');
+const upBtn = document.getElementById('upBtn');
+const resetBtn = document.getElementById('resetBtn');
+const hintText = document.getElementById('hintText');
+
+const laneRect = () => lane.getBoundingClientRect();
+
+const GAME = {
+  width: 260, // lane width in CSS ~ sync with styles
+  carWidth: 40,
+  carHeight: 80,
+  positions: [], // x positions for lanes
+  speed: 2.5, // base speed for things falling
+  spawnIntervalMs: 1000,
+  coinValue: 1, // each coin gives 1
+};
+
+/* Setup lane positions (4 columns) relative to lane width */
+function updatePositions(){
+  const lr = laneRect();
+  GAME.width = Math.floor(lr.width);
+  const cols = 4;
+  const pad = 12;
+  const slotWidth = (GAME.width - pad*2) / cols;
+  GAME.positions = [];
+  for(let i=0;i<cols;i++){
+    // center item in slot
+    const x = Math.round(pad + i*slotWidth + (slotWidth - GAME.carWidth)/2);
+    GAME.positions.push(x);
+  }
+}
+updatePositions();
+window.addEventListener('resize', updatePositions);
+
+/* ======= Persistent state ======= */
+const STORAGE_KEY = 'mobile_car_game_v1';
+let state = {
+  coins: 0,
+  ownedCars: ['classic'], // id list
+  selectedCar: 'classic',
+};
+function loadState(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw) state = JSON.parse(raw);
+  }catch(e){}
+  updateHUD();
+}
+function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+/* ======= Shop items ======= */
+const SHOP_ITEMS = [
+  { id:'classic', name:'Classic (bepul)', color:'#ef4444', price:0 },
+  { id:'blue', name:'Blue Racer', color:'#3b82f6', price:10 },
+  { id:'green', name:'Eco', color:'#10b981', price:25 },
+  { id:'gold', name:'Gold', color:'#f59e0b', price:60 },
+];
+
+function renderShop(){
+  shopGrid.innerHTML = '';
+  shopCoin.textContent = state.coins;
+  SHOP_ITEMS.forEach(item=>{
+    const card = document.createElement('div'); card.className='carCard';
+    const prev = document.createElement('div'); prev.className='carPreview';
+    prev.style.background = item.color; // simple preview
+    prev.style.boxShadow = item.id === state.selectedCar ? '0 6px 18px rgba(0,0,0,0.6), 0 0 10px rgba(255,255,255,0.04)' : '';
+    card.appendChild(prev);
+    const name = document.createElement('div'); name.textContent = item.name; card.appendChild(name);
+    const price = document.createElement('div'); price.style.fontSize='13px'; price.style.opacity='0.9';
+    price.textContent = item.price>0 ? item.price+' tangalar' : 'bepul'; card.appendChild(price);
+
+    const btn = document.createElement('button'); btn.className='buyBtn';
+    const owned = state.ownedCars.includes(item.id);
+    if(owned){
+      btn.textContent = item.id === state.selectedCar ? 'Tanlangan' : 'Tanlash';
+      btn.classList.add('owned');
+    } else {
+      btn.textContent = 'Sotib olish';
+      btn.style.background = 'linear-gradient(90deg,#ffd86b,#ffb44d)';
+    }
+    btn.addEventListener('click', ()=>{
+      if(owned){
+        // select
+        state.selectedCar = item.id; saveState(); renderShop(); applyCarAppearance();
+      } else {
+        if(state.coins >= item.price){
+          state.coins -= item.price;
+          state.ownedCars.push(item.id);
+          state.selectedCar = item.id;
+          saveState(); renderShop(); updateHUD(); applyCarAppearance();
+          alert(item.name + ' sotib olindi!');
+        } else {
+          alert('Tangalaringiz yetarli emas!');
+        }
+      }
+    });
+    card.appendChild(btn);
+    shopGrid.appendChild(card);
+  });
+}
+
+/* ======= HUD update ======= */
+function updateHUD(){ coinCountEl.textContent = state.coins; shopCoin.textContent = state.coins; }
+
+/* ======= Apply car appearance ======= */
+function applyCarAppearance(){
+  const item = SHOP_ITEMS.find(i=>i.id===state.selectedCar) || SHOP_ITEMS[0];
+  carEl.style.background = item.color;
+  // optionally change width/height per car (example)
+  if(item.id === 'gold'){ carEl.style.width='46px'; carEl.style.height='92px'; }
+  else { carEl.style.width='40px'; carEl.style.height='80px'; }
+}
+loadState(); applyCarAppearance();
+
+/* ======= Game objects and loop ======= */
+let objects = []; // {el, type:'coin'|'obstacle', x, y, speed}
+let spawnTimer = null;
+let gameLoopTimer = null;
+let isRunning = true;
+let carXIndex = 1; // index in GAME.positions
+carEl.style.left = (GAME.positions[carXIndex] || 100) + 'px';
+
+function spawnRandom(){
+  // spawn coin or obstacle randomly
+  const isCoin = Math.random() < 0.6; // coins more frequent
+  const slot = Math.floor(Math.random()*GAME.positions.length);
+  const x = GAME.positions[slot];
+  const el = document.createElement('div');
+  if(isCoin){
+    el.className='coin'; el.textContent = '₿';
+    el.style.width = '34px'; el.style.height='34px';
+  } else {
+    el.className='obstacle'; el.textContent = 'OB'; el.style.width='56px'; el.style.height='20px';
+  }
+  el.style.left = x + 'px';
+  el.style.top = '-80px';
+  lane.appendChild(el);
+  objects.push({el, type: isCoin ? 'coin' : 'obstacle', x, y:-80, speed: GAME.speed + Math.random()*1.4});
+}
+
+function startSpawning(){
+  if(spawnTimer) clearInterval(spawnTimer);
+  spawnTimer = setInterval(spawnRandom, GAME.spawnIntervalMs);
+}
+
+function startGameLoop(){
+  if(gameLoopTimer) clearInterval(gameLoopTimer);
+  gameLoopTimer = setInterval(gameTick, 20);
+  isRunning = true;
+}
+
+function stopGame(){
+  isRunning = false;
+  if(spawnTimer) clearInterval(spawnTimer);
+  if(gameLoopTimer) clearInterval(gameLoopTimer);
+  // show hint
+  hintText.textContent = 'Oʻyin toʻxtadi — qayta boshlash uchun "Tezlash" tugmasini bosing';
+  hintText.style.background='rgba(0,0,0,0.2)'; hintText.style.padding='6px 8px'; hintText.style.borderRadius='8px';
+}
+
+function resetGameObjects(){
+  objects.forEach(o=>{ if(o.el && o.el.parentNode) o.el.parentNode.removeChild(o.el); });
+  objects = [];
+}
+
+function gameTick(){
+  if(!isRunning) return;
+  const laneBox = laneRect();
+  // move objects
+  for(let i=objects.length-1;i>=0;i--){
+    const o = objects[i];
+    o.y += o.speed;
+    o.el.style.top = o.y + 'px';
+    // collision detection (simple AABB)
+    const carRect = carEl.getBoundingClientRect();
+    const objRect = o.el.getBoundingClientRect();
+    if(!(carRect.right < objRect.left || carRect.left > objRect.right || carRect.bottom < objRect.top || carRect.top > objRect.bottom)){
+      // overlap
+      if(o.type==='coin'){
+        // collect
+        state.coins += GAME.coinValue;
+        updateHUD(); saveState();
+        lane.removeChild(o.el);
+        objects.splice(i,1);
+        // small effect
+        pulseCar();
+        continue;
+      } else {
+        // obstacle hit => game over
+        // animate crash
+        carEl.style.transform = 'translateY(6px) rotate(6deg)';
+        stopGame();
+        return;
+      }
+    }
+    // remove if off screen
+    if(o.y > laneBox.height + 60){
+      if(o.el && o.el.parentNode) lane.removeChild(o.el);
+      objects.splice(i,1);
+    }
+  }
+}
+
+/* small visual pulse on collect */
+function pulseCar(){
+  carEl.style.transform = 'translateY(-6px) scale(1.03)';
+  setTimeout(()=> carEl.style.transform = '', 120);
+}
+
+/* ======= Controls: touch and keyboard ======= */
+function moveLeft(){
+  if(carXIndex > 0) carXIndex--;
+  carEl.style.left = (GAME.positions[carXIndex] || 0) + 'px';
+}
+function moveRight(){
+  if(carXIndex < GAME.positions.length-1) carXIndex++;
+  carEl.style.left = (GAME.positions[carXIndex] || 0) + 'px';
+}
+function boost(){ // speed up spawn fall briefly / resume if stopped
+  if(!isRunning){
+    // restart
+    resetGameObjects();
+    startSpawning();
+    startGameLoop();
+    hintText.textContent = 'Oʻyin davom etmoqda';
+    setTimeout(()=> hintText.textContent = 'Chap/ong tugmalari yoki ekranni chap/ong teging', 1500);
+    return;
+  }
+  // give a temporary speed boost (things fall faster)
+  objects.forEach(o=> o.speed += 0.9);
+  const prev = GAME.speed;
+  GAME.speed += 0.6;
+  setTimeout(()=> {
+    GAME.speed = prev;
+    objects.forEach(o=> o.speed = Math.max(1.2, o.speed - 0.9));
+  }, 900);
+}
+
+/* button events */
+leftBtn.addEventListener('touchstart', (e)=>{ e.preventDefault(); moveLeft(); }, {passive:false});
+rightBtn.addEventListener('touchstart', (e)=>{ e.preventDefault(); moveRight(); }, {passive:false});
+upBtn.addEventListener('touchstart', (e)=>{ e.preventDefault(); boost(); }, {passive:false});
+leftBtn.addEventListener('mousedown', moveLeft);
+rightBtn.addEventListener('mousedown', moveRight);
+upBtn.addEventListener('mousedown', boost);
+
+/* Swipe controls on lane */
+let touchStartX = null;
+lane.addEventListener('touchstart', (e)=>{
+  const t = e.changedTouches[0];
+  touchStartX = t.clientX;
+});
+lane.addEventListener('touchend', (e)=>{
+  if(touchStartX === null) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touchStartX;
+  if(Math.abs(dx) < 20){
+    // tap => boost
+    boost();
+  } else if(dx < 0){
+    moveLeft();
+  } else {
+    moveRight();
+  }
+  touchStartX = null;
+});
+
+/* Keyboard fallback */
+window.addEventListener('keydown', (e)=>{
+  if(e.key === 'ArrowLeft') moveLeft();
+  if(e.key === 'ArrowRight') moveRight();
+  if(e.key === 'ArrowUp' || e.key === ' ') boost();
+});
+
+/* ======= Shop open/close ======= */
+shopBtn.addEventListener('click', ()=>{
+  renderShop();
+  shopModal.style.display = 'flex';
+});
+closeShop.addEventListener('click', ()=> shopModal.style.display='none');
+resetBtn.addEventListener('click', ()=> {
+  if(confirm('Hammasini reset qilinsinmi? (maʼlumotlar yoʻqoladi)')){
+    localStorage.removeItem(STORAGE_KEY);
+    state = { coins:0, ownedCars:['classic'], selectedCar:'classic' };
+    saveState(); updateHUD(); renderShop(); applyCarAppearance();
+  }
+});
+
+/* ======= Start everything ======= */
+startSpawning();
+startGameLoop();
+updateHUD();
+renderShop();
+
+/* Adjust car position after layout ready */
+setTimeout(()=> {
+  updatePositions();
+  carEl.style.left = (GAME.positions[carXIndex] || 100) + 'px';
+}, 300);
+
+/* Smooth layout safe: recalc positions when orientation changes */
+window.addEventListener('orientationchange', ()=> {
+  setTimeout(()=>{ updatePositions(); carEl.style.left = (GAME.positions[carXIndex] || 100) + 'px'; }, 300);
+});
+</script>
+
+</body>
+</html>

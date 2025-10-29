@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <title>Taksi chaqirish</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      margin: 0;
+      padding: 0;
+      background: #f2f2f2;
+    }
+
+    header {
+      background-color: #ffcc00;
+      padding: 15px;
+      text-align: center;
+      font-size: 24px;
+      font-weight: bold;
+    }
+
+    .container {
+      max-width: 400px;
+      margin: 30px auto;
+      background: #fff;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    }
+
+    label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: bold;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 15px;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+    }
+
+    button {
+      background-color: #ffcc00;
+      color: black;
+      border: none;
+      padding: 12px;
+      width: 100%;
+      font-size: 16px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background-color: #e6b800;
+    }
+
+    .message {
+      margin-top: 15px;
+      padding: 10px;
+      border-radius: 5px;
+      display: none;
+    }
+
+    .success {
+      background-color: #d4edda;
+      color: #155724;
+    }
+
+    .error {
+      background-color: #f8d7da;
+      color: #721c24;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  Yandex Go — Demo
+</header>
+
+<div class="container">
+  <label for="from">Qayerdansiz?</label>
+  <input type="text" id="from" placeholder="Masalan: Chilonzor">
+
+  <label for="to">Qayerga borasiz?</label>
+  <input type="text" id="to" placeholder="Masalan: Beruniy">
+
+  <label for="car">Mashina turi:</label>
+  <select id="car">
+    <option value="economy">Economy</option>
+    <option value="comfort">Comfort</option>
+    <option value="business">Business</option>
+  </select>
+
+  <button onclick="requestRide()">Taksi chaqirish</button>
+
+  <div class="message success" id="successMessage">Mashina chaqirildi! Haydovchi yo‘lda 🚕</div>
+  <div class="message error" id="errorMessage">Iltimos, manzillarni to‘ldiring.</div>
+</div>
+
+<script>
+  function requestRide() {
+    const from = document.getElementById("from").value.trim();
+    const to = document.getElementById("to").value.trim();
+    const car = document.getElementById("car").value;
+
+    const successMsg = document.getElementById("successMessage");
+    const errorMsg = document.getElementById("errorMessage");
+
+    successMsg.style.display = "none";
+    errorMsg.style.display = "none";
+
+    if (!from || !to) {
+      errorMsg.style.display = "block";
+      return;
+    }
+
+    // Demo — real serverga yuborilmaydi
+    console.log("Buyurtma:", { from, to, car });
+
+    // Taklif sifatida: bu yerda serverga fetch() orqali so‘rov yuborilishi mumkin edi
+
+    successMsg.style.display = "block";
+  }
+</script>
+
+</body>
+</html>

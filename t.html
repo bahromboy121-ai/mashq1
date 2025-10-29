@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Telefon Dasturi - HTML</title>
+  <style>
+    body {
+      background-color: #f0f0f0;
+      font-family: sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+
+    .phone {
+      width: 360px;
+      height: 640px;
+      background-color: #fff;
+      border: 2px solid #ccc;
+      border-radius: 30px;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .header {
+      background-color: #4CAF50;
+      color: white;
+      text-align: center;
+      padding: 20px;
+      font-size: 20px;
+    }
+
+    .content {
+      flex: 1;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .button {
+      margin: 10px;
+      padding: 15px 25px;
+      font-size: 18px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      width: 80%;
+    }
+
+    .call-btn {
+      background-color: #2196F3;
+      color: white;
+    }
+
+    .sms-btn {
+      background-color: #FF9800;
+      color: white;
+    }
+
+    .msg {
+      margin-top: 20px;
+      font-size: 16px;
+      color: green;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="phone">
+    <div class="header">📱 Mening Telefonim</div>
+    <div class="content">
+      <button class="button call-btn" onclick="call()">📞 Qo‘ng‘iroq qilish</button><br>
+      <button class="button sms-btn" onclick="sendSMS()">💬 SMS yozish</button>
+      <div class="msg" id="xabar"></div>
+    </div>
+  </div>
+
+  <script>
+    function call() {
+      document.getElementById('xabar').innerText = "📞 Qo‘ng‘iroq amalga oshirilmoqda...";
+    }
+
+    function sendSMS() {
+      document.getElementById('xabar').innerText = "💬 SMS yuborilmoqda...";
+    }
+  </script>
+
+</body>
+</html>

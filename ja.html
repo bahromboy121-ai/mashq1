@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Samolyot Uchirish O'yini</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #87CEEB; /* osmonga o'xshash */
+    font-family: Arial, sans-serif;
+  }
+  canvas {
+    background: #222;
+    display: block;
+    margin: 0 auto;
+  }
+  #score {
+    text-align: center;
+    font-size: 24px;
+    color: white;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game" width="600" height="400"></canvas>
+<div id="score">Ball: 0</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const plane = {
+  x: canvas.width / 2 - 20,
+  y: canvas.height - 60,
+  width: 40,
+  height: 40,
+  speed: 5,
+  color: 'green'
+};
+
+const bullets = [];
+const enemies = [];
+
+let score = 0;
+let gameOver = false;
+
+function drawRect(obj) {
+  ctx.fillStyle = obj.color;
+  ctx.fillRect(obj.x, obj.y, obj.width, obj.height);
+}
+
+function spawnEnemy() {
+  const size = 30;
+  const x = Math.random() * (canvas.width - size);
+  enemies.push({
+    x: x,
+    y: -size,
+    width: size,
+    height: size,
+    speed: 2 + Math.random() * 2,
+    color: 'red'
+  });
+}
+
+function update() {
+  if (gameOver) {
+    ctx.fillStyle = 'white';
+    ctx.font = '48px Arial';
+    ctx.fillText('O\'yin Tugadi!', canvas.width / 2 - 130, canvas.height / 2);
+    return;
+  }
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Harakatlanish uchun tugmalarni tekshirish
+  if (keys.ArrowLeft && plane.x > 0) plane.x -= plane.speed;
+  if (keys.ArrowRight && plane.x + plane.width < canvas.width) plane.x += plane.speed;
+  if (keys.ArrowUp && plane.y > 0) plane.y -= plane.speed;
+  if (keys.ArrowDown && plane.y + plane.height < canvas.height) plane.y += plane.speed;
+
+  // O'qni yangilash
+  for (let i = bullets.length -1; i >= 0; i--) {
+    bullets[i].y -= 8;
+    if (bullets[i].y + bullets[i].height < 0) {
+      bullets.splice(i,1);
+      continue;
+    }
+    // Dushman bilan urilish
+    for (let j = enemies.length -1; j >= 0; j--) {
+      if (
+        bullets[i].x < enemies[j].x + enemies[j].width &&
+        bullets[i].x + bullets[i].width > enemies[j].x &&
+        bullets[i].y < enemies[j].y + enemies[j].height &&
+        bullets[i].y + bullets[i].height > enemies[j].y
+      ) {
+        bullets.splice(i,1);
+        enemies.splice(j,1);
+        score++;
+        document.getElementById('score').textContent = 'Ball: ' + score;
+        break;
+      }
+    }
+  }
+
+  // Dushmanlarni yangilash
+  for (let i = enemies.length -1; i >= 0; i--) {
+    enemies[i].y += enemies[i].speed;
+
+    // Agar dushman pastga tushib ketgan bo'lsa
+    if (enemies[i].y > canvas.height) {
+      enemies.splice(i,1);
+      continue;
+    }
+
+    // Samolyot bilan to'qnashish
+    if (
+      plane.x < enemies[i].x + enemies[i].width &&
+      plane.x + plane.width > enemies[i].x &&
+      plane.y < enemies[i].y + enemies[i].height &&
+      plane.y + plane.height > enemies[i].y
+    ) {
+      gameOver = true;
+    }
+  }
+
+  // Chizish
+  drawRect(plane);
+  bullets.forEach(drawRect);
+  enemies.forEach(drawRect);
+
+  requestAnimationFrame(update);
+}
+
+let keys = {};
+document.addEventListener('keydown', function(e){
+  keys[e.key] = true;
+
+  // Space bosilganda o'q uchirish
+  if(e.key === ' ') {
+    bullets.push({
+      x: plane.x + plane.width / 2 - 5,
+      y: plane.y,
+      width: 10,
+      height: 20,
+      color: 'yellow'
+    });
+  }
+});
+document.addEventListener('keyup', function(e){
+  keys[e.key] = false;
+});
+
+// Har 1 soniyada yangi dushman paydo bo'ladi
+setInterval(() => {
+  if (!gameOver) spawnEnemy();
+}, 1000);
+
+update();
+</script>
+
+</body>
+</html>

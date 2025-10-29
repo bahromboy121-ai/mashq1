@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <title>Matematika Yechuvchisi</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Courier New', monospace;
+      background: black;
+      color: white;
+      overflow: hidden;
+    }
+
+    .background {
+      position: fixed;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      top: 0;
+      left: 0;
+      color: rgba(0, 255, 0, 0.08);
+      font-size: 64px;         /* <<< SONLARNI KATTA QILDIK */
+      line-height: 64px;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      overflow: hidden;
+      font-family: monospace;
+      padding: 10px;
+    }
+
+    .container {
+      position: relative;
+      z-index: 10;
+      background-color: rgba(0, 0, 0, 0.85);
+      padding: 30px;
+      margin: 100px auto;
+      width: 90%;
+      max-width: 600px;
+      border-radius: 10px;
+      box-shadow: 0 0 20px lime;
+      text-align: center;
+    }
+
+    input, button {
+      padding: 12px;
+      font-size: 18px;
+      margin: 10px;
+      border-radius: 5px;
+      width: 80%;
+      max-width: 300px;
+    }
+
+    button {
+      cursor: pointer;
+      background-color: lime;
+      color: black;
+      border: none;
+    }
+
+    #result {
+      font-size: 20px;
+      margin-top: 15px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="background" id="background"></div>
+
+<div class="container">
+  <h1>Matematika Yechuvchisi</h1>
+  <p>Misolni kiriting (masalan: <strong>12 + 5</strong>, <strong>√49</strong>, <strong>(3 + 2) * 4</strong>)</p>
+  <input type="text" id="expression" placeholder="Masalan: 8 * (5 - 2)">
+  <br>
+  <button onclick="solve()">Yechimini chiqar</button>
+  <p id="result"></p>
+</div>
+
+<script>
+  function solve() {
+    const input = document.getElementById("expression").value;
+    const output = document.getElementById("result");
+    try {
+      const safeExpr = input.replace(/√/g, 'Math.sqrt');
+      const answer = eval(safeExpr);
+      output.textContent = `✅ Javob: ${answer}`;
+      output.style.color = "lime";
+    } catch (err) {
+      output.textContent = "❌ Xatolik: Iltimos, to‘g‘ri misol kiriting.";
+      output.style.color = "red";
+    }
+  }
+
+  function fillBackground() {
+    const width = Math.floor(window.innerWidth / 40);  // har 40px = bitta raqam
+    const height = Math.floor(window.innerHeight / 64); // har 64px = 1 qator
+    let output = '';
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        output += Math.floor(Math.random() * 10);
+      }
+      output += '\n';
+    }
+
+    document.getElementById('background').textContent = output;
+  }
+
+  setInterval(fillBackground, 150);
+  fillBackground();
+</script>
+
+</body>
+</html>

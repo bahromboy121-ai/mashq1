@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8" />
+    <title>Misol yechuvchi veb sahifa</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.min.js"></script>
+    <style>
+        body, html {
+            height: 100%;
+            margin: 0;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+            position: relative;
+            background: #000;
+            color: #fff;
+        }
+        #background-numbers {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 0;
+            font-size: 18px;
+            line-height: 1.2;
+            user-select: none;
+            pointer-events: none;
+            display: flex;
+            flex-wrap: wrap;
+            padding: 10px;
+            overflow: auto;
+            font-family: monospace;
+        }
+        #container {
+            position: relative;
+            z-index: 1;
+            max-width: 600px;
+            margin: 50px auto;
+            background: rgba(0,0,0,0.7);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 15px #00ff00;
+            text-align: center;
+        }
+        input[type="text"] {
+            width: 80%;
+            padding: 10px;
+            font-size: 18px;
+            border-radius: 4px;
+            border: none;
+            outline: none;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 18px;
+            margin-left: 10px;
+            cursor: pointer;
+            border-radius: 4px;
+            border: none;
+            background-color: #00ff00;
+            color: #000;
+            transition: background-color 0.3s ease;
+        }
+        button:hover {
+            background-color: #00cc00;
+        }
+        #result {
+            margin-top: 20px;
+            font-size: 24px;
+            color: #00ff00;
+            min-height: 30px;
+            word-wrap: break-word;
+        }
+    </style>
+</head>
+<body>
+
+<div id="background-numbers"></div>
+
+<div id="container">
+    <h1>Misol yechuvchi</h1>
+    <input id="input-expression" type="text" placeholder="Masalan: 2+3*4, sin(pi / 2), sqrt(16)" />
+    <button onclick="calculate()">Hisobla</button>
+    <div id="result"></div>
+</div>
+
+<script>
+    // 0 dan boshlab ortib boruvchi sonlar uchun fon animatsiyasi
+    const bg = document.getElementById('background-numbers');
+    let currentNumber = 0;
+    let numbersPerRow = 20;
+
+    function addNumbers() {
+        let fragment = document.createDocumentFragment();
+        for(let i = 0; i < numbersPerRow; i++) {
+            const span = document.createElement('span');
+            span.textContent = currentNumber++;
+            span.style.marginRight = '8px';
+            span.style.color = 'green';               // Sonlarni yashil qildik
+            span.style.backgroundColor = 'white';     // Orqa fon oq rang
+            span.style.padding = '2px 4px';
+            span.style.borderRadius = '3px';
+            fragment.appendChild(span);
+        }
+        bg.appendChild(fragment);
+
+        // Scroll to bottom so new numbers are visible
+        bg.scrollTop = bg.scrollHeight;
+
+        // Juda ko'p bo'lsa, eski raqamlarni o'chiramiz (chegara: 1000)
+        if(bg.childNodes.length > 50 * numbersPerRow) {
+            for(let i = 0; i < numbersPerRow; i++) {
+                bg.removeChild(bg.firstChild);
+            }
+        }
+    }
+    setInterval(addNumbers, 300);
+
+    // Hisoblash funksiyasi
+    function calculate() {
+        const expr = document.getElementById('input-expression').value.trim();
+        const resultDiv = document.getElementById('result');
+        if(expr === '') {
+            resultDiv.textContent = 'Iltimos, misol kiriting!';
+            return;
+        }
+
+        try {
+            let res = math.evaluate(expr);
+            resultDiv.textContent = `Natija: ${res}`;
+        } catch (error) {
+            resultDiv.textContent = 'Xato: Noto‘g‘ri ifoda!';
+        }
+    }
+</script>
+
+</body>
+</html>

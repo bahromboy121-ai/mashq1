@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Play Market — Demo</title>
+<style>
+  :root{
+    --bg:#f5f7fb; --card:#fff; --accent:#1e88e5; --muted:#6b7280;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;
+    background:var(--bg); color:#0f172a;
+  }
+
+  header{
+    background:linear-gradient(90deg,#1565c0,#42a5f5);
+    padding:18px 20px; color:white; display:flex; align-items:center; gap:16px;
+  }
+  header .logo{
+    display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px;
+  }
+  header .logo .mark{
+    width:40px; height:40px; background:white; border-radius:8px; display:grid; place-items:center;
+    color:var(--accent); font-weight:800;
+  }
+  .searchbar{
+    margin-left:auto; display:flex; gap:8px; align-items:center;
+  }
+  .searchbar input{
+    padding:8px 12px; border-radius:8px; border: none; outline:none; width:240px;
+  }
+
+  .wrap{max-width:1100px;margin:22px auto;padding:0 16px;display:flex;gap:20px}
+  nav{width:220px}
+  nav .panel{background:var(--card);padding:12px;border-radius:12px;box-shadow:0 6px 18px rgba(16,24,40,0.06)}
+  nav h3{margin:0 0 10px 0;font-size:14px;color:var(--muted)}
+  nav .cat{display:flex;flex-direction:column;gap:8px}
+  nav button.cat-btn{
+    background:transparent;border:1px solid #eef2ff;padding:8px;border-radius:8px;text-align:left;cursor:pointer;
+  }
+
+  main{flex:1}
+  .toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .toolbar .left{font-size:18px;font-weight:700}
+  .toolbar .right{display:flex;gap:8px;align-items:center}
+  select, .sortbtn{padding:8px;border-radius:8px;border:1px solid #e6eefc;background:white}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+  .card{background:var(--card);padding:12px;border-radius:12px;box-shadow:0 6px 18px rgba(16,24,40,0.05); display:flex;gap:12px;align-items:flex-start}
+  .app-icon{width:64px;height:64px;border-radius:14px;background:linear-gradient(135deg,#ffb4a2,#ffd6a5);display:grid;place-items:center;font-weight:800;color:#fff}
+  .card .info{flex:1}
+  .info h4{margin:0 0 6px 0;font-size:15px}
+  .info p{margin:0;color:var(--muted);font-size:13px}
+  .meta{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .meta .rating{background:#f1f8ff;color:#0b5ed7;padding:4px 8px;border-radius:12px;font-weight:700;font-size:13px}
+  .meta .installs{color:var(--muted);font-size:13px}
+
+  .actions{display:flex;flex-direction:column;gap:8px}
+  .btn{padding:8px 10px;border-radius:10px;border:none;cursor:pointer;font-weight:700}
+  .btn.install{background:var(--accent);color:white}
+  .btn.open{background:#e8f5e9;color:#2e7d32}
+
+  /* modal */
+  .modal-backdrop{position:fixed;inset:0;background:rgba(2,6,23,0.5);display:none;align-items:center;justify-content:center;padding:20px;z-index:80}
+  .modal{width:100%;max-width:760px;background:var(--card);border-radius:12px;padding:18px;box-shadow:0 10px 30px rgba(2,6,23,0.2)}
+  .modal .top{display:flex;gap:12px;align-items:center}
+  .modal .top .icon{width:80px;height:80px;border-radius:16px;display:grid;place-items:center;color:white;font-weight:800;background:linear-gradient(135deg,#9fa8da,#7e57c2)}
+  .modal h2{margin:0 0 6px 0}
+  .modal p.lead{color:var(--muted);margin:0 0 12px 0}
+  .modal .details{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+  .modal .desc{margin-top:12px;color:#111827}
+  .close-btn{position:absolute;right:18px;top:18px;border-radius:8px;border:none;padding:6px 8px;background:#f1f5f9;cursor:pointer}
+
+  /* install progress */
+  .progress-wrap{background:#e6f0ff;border-radius:10px;padding:8px;margin-top:10px}
+  .progress-bar{height:12px;background:linear-gradient(90deg,#1e88e5,#42a5f5);width:0;border-radius:8px;transition:width .3s}
+
+  footer{max-width:1100px;margin:40px auto;color:var(--muted);padding:0 16px;text-align:center}
+  @media (max-width:800px){
+    .wrap{flex-direction:column}
+    nav{width:100%}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="mark">PM</div>
+    Play Market — Demo
+  </div>
+
+  <div class="searchbar">
+    <input id="globalSearch" placeholder="Ilovalarni qidiring..." />
+    <button id="clearBtn" title="Tozalash" onclick="clearSearch()">X</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav>
+    <div class="panel">
+      <h3>Kategoriyalar</h3>
+      <div class="cat">
+        <button class="cat-btn" onclick="filterCategory('all')">Barchasi</button>
+        <button class="cat-btn" onclick="filterCategory('games')">O'yinlar</button>
+        <button class="cat-btn" onclick="filterCategory('productivity')">Produktivlik</button>
+        <button class="cat-btn" onclick="filterCategory('social')">Ijtimoiy</button>
+        <button class="cat-btn" onclick="filterCategory('tools')">Vositalar</button>
+      </div>
+    </div>
+    <div style="height:12px"></div>
+    <div class="panel">
+      <h3>Filtrlar</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <select id="sortSelect" onchange="applyFilters()">
+          <option value="popular">Mashhurlik</option>
+          <option value="rating">Reyting bo'yicha</option>
+          <option value="new">Yangi</option>
+        </select>
+        <select id="minRating" onchange="applyFilters()">
+          <option value="0">Har qanday reyting</option>
+          <option value="4">4+ yulduz</option>
+          <option value="4.5">4.5+ yulduz</option>
+        </select>
+      </div>
+    </div>
+  </nav>
+
+  <main>
+    <div class="toolbar">
+      <div class="left">Tavsiya qilingan ilovalar</div>
+      <div class="right"><span id="resultCount"></span></div>
+    </div>
+
+    <div class="grid" id="appsGrid">
+      <!-- ilova kartalari JS orqali generatsiya qilinadi -->
+    </div>
+  </main>
+</div>
+
+<!-- modal -->
+<div class="modal-backdrop" id="modalBackdrop" onclick="closeModal(event)">
+  <div class="modal" id="appModal" onclick="event.stopPropagation()">
+    <button class="close-btn" onclick="closeModal()">✕</button>
+    <div class="top">
+      <div class="icon" id="modalIcon">A</div>
+      <div style="flex:1">
+        <h2 id="modalTitle">Ilova nomi</h2>
+        <p class="lead" id="modalSubtitle">Kategoriyasi • Narx • O'rnatishlar</p>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div class="rating" id="modalRating">4.8</div>
+          <div class="installs" id="modalInstalls">1M+</div>
+        </div>
+      </div>
+      <div style="min-width:140px" id="modalActions">
+        <button class="btn install" id="modalInstallBtn" onclick="installApp()">O'rnatish</button>
+      </div>
+    </div>
+
+    <div class="desc" id="modalDesc">
+      <!-- tavsif -->
+    </div>
+
+    <div id="installArea"></div>
+  </div>
+</div>
+
+<footer>
+  Bu demo — faqat front-end. Asl Play Market kodlari mualliflik huquqi bilan himoyalangan.
+</footer>
+
+<script>
+  // Demo ma'lumotlar (oddiy)
+  const APPS = [
+    {id:1, name:"ChatPlus", cat:"social", desc:"Chetdan tilga mos, tezkor xabar almashish ilovasi.", rating:4.7, installs:"5M+", new:false},
+    {id:2, name:"SpeedRacer", cat:"games", desc:"Tezlikni sevuvchilar uchun qiziqarli poyga o'yini.", rating:4.3, installs:"1M+", new:true},
+    {id:3, name:"Notes Pro", cat:"productivity", desc:"Soddaligi bilan unumdorligingizni oshiring.", rating:4.8, installs:"500K+", new:false},
+    {id:4, name:"WeatherNow", cat:"tools", desc:"Aniq ob‑havo ma'lumotlari va ogohlantirishlar.", rating:4.1, installs:"2M+", new:false},
+    {id:5, name:"PhotoMagic", cat:"tools", desc:"Foto tahrir, filtrlar va effektlar.", rating:4.6, installs:"3M+", new:false},
+    {id:6, name:"WordQuest", cat:"games", desc:"So'zlarni toping va reytingda yuqori o'rin oling.", rating:4.5, installs:"800K+", new:true},
+    {id:7, name:"BudgetMate", cat:"productivity", desc:"Daromad‑xarajatni boshqarish ilovasi.", rating:4.2, installs:"300K+", new:false},
+    {id:8, name:"FriendsNear", cat:"social", desc:"Yaqin atrofdagi do'stlar bilan bog'laning.", rating:4.0, installs:"1.2M+", new:false}
+  ];
+
+  let filtered = [...APPS];
+  let currentCategory = 'all';
+  const grid = document.getElementById('appsGrid');
+  const resultCount = document.getElementById('resultCount');
+  const globalSearch = document.getElementById('globalSearch');
+
+  function renderApps(list){
+    grid.innerHTML = '';
+    resultCount.textContent = `${list.length} natija`;
+    list.forEach(app => {
+      const card = document.createElement('div'); card.className='card';
+      card.innerHTML = `
+        <div class="app-icon" style="background:${pickGradient(app.id)}">${abbrev(app.name)}</div>
+        <div class="info">
+          <h4>${app.name}${app.new? ' <small style="color:#ef4444;font-weight:700">NEW</small>':''}</h4>
+          <p>${app.desc}</p>
+          <div class="meta">
+            <div class="rating">${app.rating}</div>
+            <div class="installs">${app.installs}</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn install" onclick="openModal(${app.id})">Batafsil</button>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+  }
+
+  // Util
+  function abbrev(name){
+    return name.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase();
+  }
+  function pickGradient(id){
+    const palettes = [
+      'linear-gradient(135deg,#ff8a65,#ffb3a7)',
+      'linear-gradient(135deg,#9fa8da,#7e57c2)',
+      'linear-gradient(135deg,#ffcc80,#ffb74d)',
+      'linear-gradient(135deg,#80cbc4,#26a69a)',
+      'linear-gradient(135deg,#b39ddb,#9575cd)'
+    ];
+    return palettes[id % palettes.length];
+  }
+
+  // Filters
+  function filterCategory(cat){
+    currentCategory = cat;
+    applyFilters();
+  }
+  function applyFilters(){
+    const q = globalSearch.value.trim().toLowerCase();
+    const sortBy = document.getElementById('sortSelect').value;
+    const minR = parseFloat(document.getElementById('minRating').value);
+    filtered = APPS.filter(a => {
+      if (currentCategory !== 'all' && a.cat !== currentCategory) return false;
+      if (a.rating < minR) return false;
+      if (q && !(a.name.toLowerCase().includes(q) || a.desc.toLowerCase().includes(q))) return false;
+      return true;
+    });
+    if (sortBy === 'rating') filtered.sort((a,b)=>b.rating - a.rating);
+    else if (sortBy === 'new') filtered.sort((a,b)=> (b.new?1:0) - (a.new?1:0));
+    else filtered.sort((a,b)=> (b.installs.replace(/\D/g,'')*1) - (a.installs.replace(/\D/g,'')*1));
+    renderApps(filtered);
+  }
+
+  document.getElementById('globalSearch').addEventListener('input', applyFilters);
+  function clearSearch(){ globalSearch.value=''; applyFilters(); }
+
+  // Modal logic
+  const backdrop = document.getElementById('modalBackdrop');
+  const modalTitle = document.getElementById('modalTitle');
+  const modalSubtitle = document.getElementById('modalSubtitle');
+  const modalRating = document.getElementById('modalRating');
+  const modalInstalls = document.getElementById('modalInstalls');
+  const modalDesc = document.getElementById('modalDesc');
+  const modalIcon = document.getElementById('modalIcon');
+  const modalInstallBtn = document.getElementById('modalInstallBtn');
+  const installArea = document.getElementById('installArea');
+
+  let activeApp = null;
+  function openModal(id){
+    const app = APPS.find(a=>a.id===id);
+    if(!app) return;
+    activeApp = app;
+    modalTitle.textContent = app.name;
+    modalSubtitle.innerHTML = `${capitalize(app.cat)} • ${app.new? 'Yangi' : 'Bepul'}`;
+    modalRating.textContent = app.rating;
+    modalInstalls.textContent = app.installs;
+    modalDesc.textContent = app.desc + " — Bu demo tavsifi, haqiqiy Play Market bilan integratsiya yo'q.";
+    modalIcon.textContent = abbrev(app.name);
+    modalIcon.style.background = pickGradient(app.id);
+    modalInstallBtn.textContent = 'O\'rnatish';
+    modalInstallBtn.disabled = false;
+    installArea.innerHTML = '';
+    backdrop.style.display = 'flex';
+  }
+  function closeModal(ev){
+    if(ev && ev.target && ev.target.id !== 'modalBackdrop') return;
+    backdrop.style.display='none';
+  }
+  function capitalize(s){ return s.charAt(0).toUpperCase()+s.slice(1); }
+
+  // Install simulation
+  let installTimer = null;
+  function installApp(){
+    if(!activeApp) return;
+    modalInstallBtn.disabled = true;
+    modalInstallBtn.textContent = 'Yuklanmoqda...';
+    installArea.innerHTML = `
+      <div class="progress-wrap">
+        <div style="font-size:13px;color:var(--muted);margin-bottom:8px">O'rnatish: <strong id="percent">0%</strong></div>
+        <div style="background:#eef6ff;border-radius:10px;padding:4px"><div class="progress-bar" id="progressBar"></div></div>
+      </div>
+    `;
+    let pct = 0;
+    const bar = document.getElementById('progressBar');
+    const pctText = document.getElementById('percent');
+    installTimer = setInterval(()=>{
+      pct += Math.floor(Math.random()*12)+6; // tezlik
+      if(pct >= 100) pct = 100;
+      bar.style.width = pct + '%';
+      pctText.textContent = pct + '%';
+      if(pct >= 100){
+        clearInterval(installTimer);
+        modalInstallBtn.textContent = 'Ochiq';
+        modalInstallBtn.classList.remove('install');
+        modalInstallBtn.classList.add('open');
+        modalInstallBtn.disabled = false;
+        modalInstallBtn.onclick = openApp;
+      }
+    }, 400);
+  }
+
+  function openApp(){
+    if(!activeApp) return alert(activeApp.name + ' ochildi (demo).');
+  }
+
+  // initial render
+  applyFilters();
+</script>
+
+</body>
+</html>
